@@ -1,0 +1,3 @@
+faster-whisper   # transcription: subtitles and checking clip peaks
+streamlink       # live recording (live.py --record)
+anthropic        # optional: AI hooks and titles (--ai)

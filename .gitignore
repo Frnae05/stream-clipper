@@ -1,0 +1,31 @@
+# Video and audio: never publish recordings or clips
+*.mp4
+*.mkv
+*.ts
+*.flv
+*.webm
+*.mov
+*.m4a
+*.mp3
+*.wav
+upload/
+snimke/
+clips/
+segments/
+
+# Secrets
+.env
+*.key
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
