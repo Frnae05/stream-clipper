@@ -30,6 +30,12 @@ def test_custom_file_and_typo_detection(tmp_path):
         clip_profile.load("does_not_exist")
 
 
+def test_folder_with_profile_name_is_ignored(tmp_path, monkeypatch):
+    (tmp_path / "podcast").mkdir()
+    monkeypatch.chdir(tmp_path)
+    assert clip_profile.load("podcast")["name"] == "Podcast clips"
+
+
 def test_env_var_selects_profile_and_is_passed_on(monkeypatch):
     monkeypatch.setenv(clip_profile.ENV, "gta6")
     assert clip_profile.load()["title_suffix"] == "#GTA6"

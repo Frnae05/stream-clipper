@@ -54,7 +54,7 @@ _loaded = {"path": None}
 def path_for(name):
     if not name:
         return None
-    if os.path.exists(name):
+    if os.path.isfile(name):  # a folder called e.g. "podcast" in the cwd is not a profile
         return name
     cand = os.path.join(PROFILE_DIR, name if name.endswith(".json") else name + ".json")
     if os.path.exists(cand):
