@@ -1,5 +1,6 @@
 """
-Compilation: "TOP 5 GTA 6 MOMENTS TODAY" od najboljih clipova + TVOJ glas na početku.
+Compilation: "TOP 5 MOMENTS TODAY" od najboljih clipova + TVOJ glas na početku.
+Naslov uvoda dolazi iz profila (compilation_title) ili --title.
 
 Ovo je dio koji kanal čini tvojim (rangiranje, okvir, tvoj komentar) – važno za
 YouTube "reused content" pregled kod monetizacije.
@@ -20,12 +21,19 @@ import subprocess
 import sys
 import tempfile
 
+import clip_profile
 import clipper
 import editor
 
 
 def dur(path):
     return clipper.duration(path)
+
+
+def has_audio(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                        "-of", "csv=p=0", path], capture_output=True, text=True)
+    return bool(r.stdout.strip())
 
 
 def ass_file(path, W, H, events):
@@ -52,7 +60,8 @@ def main():
     ap = argparse.ArgumentParser(description="Top-N compilation s tvojim glasom")
     ap.add_argument("folders", nargs="+", help="mape s clipovima (clips/ od clipper.py ili live.py)")
     ap.add_argument("--top", type=int, default=5)
-    ap.add_argument("--title", default="TOP {n} GTA 6 MOMENTS TODAY", help="naslov uvoda ({n} = broj clipova)")
+    clip_profile.add_arg(ap)
+    ap.add_argument("--title", help="naslov uvoda ({n} = broj clipova); default compilation_title iz profila")
     ap.add_argument("--voice", help="tvoj snimljeni uvod (mp3/m4a/wav) – preporučeno")
     ap.add_argument("--include-spoilers", action="store_true", help="uključi clipove označene kao SPOILER")
     ap.add_argument("--out", default="compilation.mp4")
@@ -60,12 +69,13 @@ def main():
                     help="max sekundi po clipu u compilationu, oko vrhunca (default 12 → Top 5 ≈ 1 min)")
     ap.add_argument("--max-per-streamer", type=int, default=2, help="najviše clipova istog streamera (default 2)")
     a = ap.parse_args()
+    a.title = a.title or clip_profile.load(a.profile)["compilation_title"]
 
     items = []
     for folder in a.folders:
         for jp in glob.glob(os.path.join(folder, "*.json")):
             try:
-                with open(jp, encoding="utf-8") as f:
+                with open(jp, encoding="utf-8-sig") as f:
                     m = json.load(f)
             except (OSError, json.JSONDecodeError):
                 continue
@@ -122,9 +132,9 @@ def main():
     trims = {}  # indeks ulaza → (start, trajanje)
     for k, (sc, p, m) in enumerate(best):
         d = dur(p)
-        if d > a.max_each:  # zadrži ~70 % prije vrhunca (build-up) i 30 % poslije (reakcija)
-            pk = m.get("peak") or d * 0.6
-            s0 = min(max(0.0, pk - a.max_each * 0.7), d - a.max_each)
+        if d > a.max_each:  # vrhunac rano (~35 %), ostatak reakcija – kasni vrhunac = ljudi odu
+            pk = m.get("peak") or d * 0.4
+            s0 = min(max(0.0, pk - a.max_each * 0.35), d - a.max_each)
             trims[len(inputs)] = (s0, a.max_each)
             d = a.max_each
         events.append((t, t + 1.8, "Num", f"#{n - k}"))
@@ -141,8 +151,15 @@ def main():
         return (f"trim=start={s0:.2f}:duration={ln:.2f},setpts=PTS-STARTPTS," if kind == "v" else
                 f"atrim=start={s0:.2f}:duration={ln:.2f},asetpts=PTS-STARTPTS,")
 
-    fc = "".join(f"[{i}:v]{trim(i, 'v')}fps=30,scale={W}:{H},setsar=1[v{i}];"
-                 f"[{i}:a]{trim(i, 'a')}aresample=48000,aformat=channel_layouts=stereo[a{i}];"
+    def audio(i):
+        if has_audio(inputs[i]):
+            return f"[{i}:a]{trim(i, 'a')}aresample=48000,aformat=channel_layouts=stereo[a{i}];"
+        d = trims[i][1] if i in trims else dur(inputs[i])  # clip bez zvuka → tišina iste duljine
+        return f"aevalsrc=0:d={d:.2f}:s=48000,aformat=channel_layouts=stereo[a{i}];"
+
+    # horizontalni clip se ne razvlači: smanji u okvir i dodaj crne rubove
+    fc = "".join(f"[{i}:v]{trim(i, 'v')}fps=30,scale={W}:{H}:force_original_aspect_ratio=decrease,"
+                 f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1[v{i}];" + audio(i)
                  for i in range(len(inputs)))
     fc += "".join(f"[v{i}][a{i}]" for i in range(len(inputs)))
     fc += f"concat=n={len(inputs)}:v=1:a=1[cv][ca];[cv]subtitles=nums.ass[v]"

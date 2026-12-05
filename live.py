@@ -68,6 +68,12 @@ def keep_awake():
 
 
 def pid_alive(pid):
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+            return True
+        except (OSError, ValueError):
+            return False
     try:
         import ctypes
         h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
@@ -138,12 +144,12 @@ def concat(a, b, out):
 def main():
     clipper.safe_console()
     ap = argparse.ArgumentParser(description="LIVE auto-clipper")
-    ap.add_argument("channel", help="Twitch kanal, npr. xqc")
+    ap.add_argument("channel", help="Twitch kanal (npr. xqc) ili bilo koje ime ako snimaš s --url")
     ap.add_argument("--dir", required=True, help="mapa u koju recorder.html sprema segmente")
     ap.add_argument("--out", help="mapa za clipove (default <dir>/clips)")
     ap.add_argument("--per-segment", type=int, default=2, help="max clipova po segmentu (default 2)")
     ap.add_argument("--length", type=float, default=35)
-    ap.add_argument("--before", type=float, default=0.7)
+    ap.add_argument("--before", type=float, default=0.3, help="udio clipa prije vrhunca bez pametnog rezanja")
     ap.add_argument("--min-gap", type=int, default=90)
     ap.add_argument("--threshold", type=float, default=2.0, help="min score (default 2.0; niže = više clipova)")
     ap.add_argument("--chat-delay", type=float, default=6)
@@ -287,7 +293,9 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
         return win_epoch + i if i < offset else epoch + (i - offset)
 
     cands = []
-    for i in sorted(range(offset, n), key=lambda i: score[i], reverse=True):
+    # vrhunac mora imati ~20 s reakcije nakon sebe (clip počinje blizu vrhunca) → ne uzimaj zadnjih 20 s
+    tail = 20 if n - offset > 120 else 0
+    for i in sorted(range(offset, n - tail), key=lambda i: score[i], reverse=True):
         if score[i] < a.threshold or len(cands) >= a.per_segment * 3:
             break
         e = to_epoch(i)
@@ -316,7 +324,8 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
                                  captions=not a.no_captions, whisper_model=a.whisper_model,
                                  zoom=not a.no_zoom, smart=not a.fixed_length, ai=a.ai,
                                  score=round(score[i], 2), extra={"peak_epoch": pe},
-                                 source_url=a.source_url or a.url or f"https://twitch.tv/{a.channel.lower()}")
+                                 source_url=a.source_url or a.url or f"https://twitch.tv/{a.channel.lower()}",
+                                 voice_hook=not a.no_voice)
         if title:
             print(f"     naslov: {title}")
         state["peaks"].append(pe)

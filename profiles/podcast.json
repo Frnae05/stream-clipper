@@ -1,0 +1,20 @@
+{
+  "_comment": "Example: talk shows / podcasts (horizontal source, people talking, no game).",
+  "name": "Podcast clips",
+  "content": "a podcast / talk show",
+  "subject": "",
+  "title_suffix": "#podcast",
+  "hashtags": ["#podcast", "#shorts"],
+  "banner_fallback": "{streamer}",
+  "credit": "🎙️ Full episode: {url}\nAll credit to {streamer}.",
+  "title_examples": [
+    "He didn't expect THAT answer 😳",
+    "The guest roasted him live 💀"
+  ],
+  "topic_guide": "HIGH (8-10): a hot take, a shocking story, a heated argument, a big laugh, a strong quotable line. MEDIUM (4-7): an interesting opinion or anecdote. LOW (1-3): small talk, ad reads, intros/outros.",
+  "compilation_title": "TOP {n} MOMENTS THIS WEEK",
+  "longform_title": "Best Moments of the Week",
+  "longform_thumbnail": "BEST MOMENTS",
+  "longform_description": "The best moments of the week – all in one video.",
+  "longform_hashtags": ["#podcast", "#highlights"]
+}

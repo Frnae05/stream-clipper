@@ -1,90 +1,114 @@
-# Stream Clipper
+# Auto Clipper
 
-Automatically finds the best moments in long stream recordings and turns them into edited vertical clips (1080×1920) for YouTube Shorts, TikTok and Reels. It can also work **while a stream is still live**.
+Turns long streams, VODs and podcasts into ready-to-post **Shorts / TikToks / Reels** – automatically,
+even **while the stream is still live**.
 
-Built for the GTA VI launch week (November 2026), but it works with any stream or gameplay recording.
+It finds the moments worth clipping (audio spikes + chat hype), cuts them so the payoff comes early,
+and edits them: vertical 9:16 with blurred background, word-by-word captions, hook banner, punch-in zoom,
+progress bar and credit. Optionally an AI writes the hook and title, and your own cloned voice reads the hook.
 
-> 🇭🇷 Croatian documentation: [README.hr.md](README.hr.md)
-
-## Features
-
-- **Highlight detection**: finds moments using audio spikes (shouting, laughter, explosions) and Twitch chat activity (message bursts, `KEKW`, `LUL`, `CLIP`, `???`).
-- **Smart cutting**: each clip starts at the beginning of the thought and ends on the reaction. Dead air is removed, giving clips of 12–40 s.
-- **Automatic editing**: word-by-word subtitles (Whisper), zoom on the peak, progress bar, hook text on top and a credit line for the creator.
-- **Filtering**: skips sub/donation alerts and moments without a real reaction.
-- **Live mode**: records a stream and produces clips about 10 minutes after each moment happens.
-- **Compilations**: combines the best clips into a "Top 5" video with an optional voice-over intro.
-- **Long-form**: builds a longer highlights video from the last N hours of recordings.
-- **Optional AI (`--ai`)**: Claude writes hooks and titles, flags story spoilers and drops boring clips. Costs about 1–2 cents per clip, with a configurable budget.
-
-## Requirements
-
-- Python 3.9+
-- [ffmpeg](https://ffmpeg.org/) in your `PATH`
+Built for one niche (streamers playing GTA VI), now generic: everything niche-specific lives in a
+**profile** (`profiles/*.json`).
 
 ```
-pip install -r requirements.txt
+stream / VOD / podcast ──► moments (audio + chat) ──► filter (alerts, no reaction, black screens)
+        ──► smart cut (peak in first ~12 s) ──► edit (captions, hook, zoom) ──► .mp4 + title/description
 ```
 
-`anthropic` is only needed for `--ai`. Set your API key as an environment variable, never in the code:
+## Quick start
 
-```
-setx ANTHROPIC_API_KEY "your-key"
-```
+Needs **Python 3.9+** and **ffmpeg** (with `ffprobe`) on PATH.
 
-## Usage
-
-**Clip an existing recording:**
-```
-python clipper.py recording.mp4
-python clipper.py recording.mp4 --count 15 --mode crop
-python clipper.py recording.mp4 --dry-run        # only list candidate moments
+```bash
+pip install -r requirements.txt          # all optional, see below
+python clipper.py my_stream.mp4          # → clips/ with .mp4 + .txt (title, description) + .json
+python clipper.py https://www.youtube.com/watch?v=...  --streamer "Channel Name"
+python clipper.py vod.mkv --profile podcast --mode crop --count 5
+python clipper.py vod.mkv --dry-run      # only list the moments it found
 ```
 
-**Live mode (record and clip a Twitch stream):**
-```
-python live.py <channel> --dir recordings/<channel> --record --streamer "<Display Name>"
-```
-For YouTube or Kick, add `--url <stream url>`. On those platforms only audio is used for detection, because chat is Twitch-only.
-
-**Top 5 compilation:**
-```
-python compile.py recordings/a/clips recordings/b/clips --top 5 --voice intro.m4a --out top5.mp4
-```
-
-**Long-form highlights:**
-```
-python longform.py --hours 12 --count 15
-```
-
-Run any script with `--help` to see all options.
-
-## Project structure
-
-| File | Purpose |
+| Optional package | What you get |
 |---|---|
-| `clipper.py` | highlight detection and clip rendering for a single recording |
-| `live.py` | records a live stream in segments and clips it as it goes |
-| `chat_logger.py` | logs Twitch chat (anonymous, read-only) |
-| `editor.py` | editing: smart cuts, subtitles, zoom, hooks, AI |
-| `compile.py` | "Top N" compilations |
-| `longform.py` | long highlights video |
-| `recorder.html` | older way to record a browser tab |
-| `*.bat` | Windows one-click shortcuts |
+| `faster-whisper` | captions, smart cutting on sentence boundaries, filters (donation alerts, "streamer doesn't react") |
+| `anthropic` + `ANTHROPIC_API_KEY` | `--ai`: hook, title, topic score 1-10, spoiler / boring / off-topic flags (~$0.005 per clip, capped with `--ai-budget`) |
+| `streamlink` | `live.py --record`: records Twitch / YouTube / Kick directly, no ads |
+| `yt-dlp` | pass a URL instead of a file |
+| F5-TTS (`requirements-voice.txt`, separate venv) | your cloned voice reads the hook (`dodaj_glas.py`, `glas.py`) |
 
-Code comments and console output are currently in Croatian.
+Without any of them it still works: audio-based moment detection, cutting and the vertical edit.
 
-## Responsible use
+## Live: clips while the stream runs
 
-This tool processes video. It does not give you rights to it.
-- Clip only your own content, or creators who allow clipping (many run official clipping programs). Always credit the creator.
-- In-game radio music is licensed and will trigger Content ID claims.
-- Don't use this to hide reuploads from Content ID or to break platform rules.
+```bash
+python live.py kaicenat --dir recordings/kai --record --ai --streamer "Kai Cenat"
+python live.py speed --dir recordings/speed --record --url https://www.youtube.com/@IShowSpeed/live
+```
 
-## About
+Records 10-minute segments, logs Twitch chat, and every segment produces up to `--per-segment` finished clips in
+`<dir>/clips`. Waits if the stream is offline, keeps the PC awake, one process per folder.
 
-Built by Fran with the help of [Claude](https://claude.ai) (Anthropic), which wrote much of the code from my ideas and testing.
+## More tools
 
-## License
+| Script | Does |
+|---|---|
+| `compile.py clips/ --top 5 --voice intro.m4a` | "TOP 5" vertical compilation, countdown numbers, your voice intro |
+| `longform.py --hours 12 --count 12` | 16:9 long video from the best live moments + chapters + thumbnail |
+| `upload_prep.py upload/ clip.mp4` | re-encodes under ~9.5 MB (for upload tools with size limits) |
+| `dodaj_glas.py clip.mp4` | adds your cloned-voice hook to an existing clip |
+| `chat_logger.py` / `recorder.html` | standalone Twitch chat logger / record a browser tab |
 
-[MIT](LICENSE)
+## Profiles
+
+A profile is a small JSON file; only the keys you set override the defaults in `clip_profile.py`.
+
+```json
+{
+  "name": "Cooking stream clips",
+  "content": "livestreams of a chef",
+  "subject": "cooking live",
+  "title_suffix": "#cooking",
+  "hashtags": ["#cooking", "#food", "#shorts"],
+  "title_examples": ["Chef nearly burns the kitchen down 😭"],
+  "topic_guide": "HIGH (8-10): disasters, plating reveals, taste-test reactions. LOW (1-3): waiting, shopping lists.",
+  "on_topic": "cooking",
+  "disclaimer": "Fan channel."
+}
+```
+
+Use it with `--profile cooking` (file in `profiles/`) or `--profile path/to/file.json`, or set `CLIPPER_PROFILE`.
+Shipped: `default`, `gta6`, `podcast`. Typos in keys are reported instead of silently ignored.
+
+Key fields: `content`/`subject` (what the AI is told the clips are), `title_suffix`, `hashtags`, `credit`,
+`disclaimer`, `title_examples`, `topic_guide` (what counts as clickable), `on_topic` (AI skips clips that are not
+about this), `pronunciations` (fixes for the cloned voice), `compilation_title`, `longform_*`.
+
+## What makes the clips work (learned from real analytics)
+
+* **Peak early.** Clips with the peak at second 20-26 of 30 lost ~70 % of viewers to swiping. The smart cut now
+  starts at most 12 s before the peak (`LEAD_MAX` in `editor.py`) and fills the rest with the reaction.
+* **Concrete topic in the title** ("got BRICKED after Lucia changed her outfit") beats "can't believe this moment".
+  The AI gives every clip a `topic` score so you post the strongest ones.
+* **Not every loud moment is a moment:** donation/sub alerts, BRB/loading screens and music without a reaction are
+  filtered out; profanity is masked in titles/hooks (captions stay verbatim).
+* **Copyright:** in-game radio/music can trigger Content ID. Upload as private, let the platform's checks finish,
+  then schedule.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest -q
+```
+
+Unit tests (moment detection, chat scoring, smart cut, captions, filters, profiles, AI packaging with a fake client,
+live segment handling) plus an end-to-end test that renders clips and a compilation from a synthetic stream with
+ffmpeg. CI runs them on Linux and Windows.
+
+## Notes
+
+* Clip responsibly: credit creators (done automatically), respect platform rules and creators' clipping policies.
+  Real editing, commentary and your own voice are what make a channel more than a reupload.
+* `glas/` (your voice samples) is in `.gitignore` – never commit it.
+* User-facing messages and the `.bat` helpers are in Croatian (the original author's language); see
+  [README.hr.md](README.hr.md).
+* License: MIT (see [LICENSE](LICENSE)).

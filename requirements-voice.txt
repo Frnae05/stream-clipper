@@ -1,0 +1,6 @@
+# Optional: your own cloned voice for hooks/intros (glas.py). Install into a SEPARATE venv:
+#   python -m venv tts_env
+#   tts_env/Scripts/pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu126   (NVIDIA)
+#   tts_env/Scripts/pip install -r requirements-voice.txt
+f5-tts
+soundfile

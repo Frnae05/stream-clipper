@@ -1,3 +1,10 @@
-faster-whisper   # transcription: subtitles and checking clip peaks
-streamlink       # live recording (live.py --record)
-anthropic        # optional: AI hooks and titles (--ai)
+# Core: only Python 3.9+ and ffmpeg/ffprobe on PATH are strictly required.
+# Everything below is optional but recommended.
+
+faster-whisper>=1.0   # captions + smart cutting + "no reaction / donation alert" filter
+anthropic>=0.60       # --ai: hooks, titles, topic score, spoiler/boring/off-topic flags
+streamlink>=6.0       # live.py --record (Twitch / YouTube / Kick)
+yt-dlp>=2024.1.1      # clipper.py <URL> (YouTube / Twitch VODs)
+
+# tests
+pytest>=8

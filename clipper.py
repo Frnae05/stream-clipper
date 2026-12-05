@@ -206,14 +206,16 @@ def render(src, start, length, out, mode):
     run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
          "-ss", f"{start:.2f}", "-i", src, "-t", f"{length:.2f}",
          "-filter_complex", vf_for(mode), "-map", "[v]", "-map", "0:a?",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+         *__import__("editor").video_codec(), "-pix_fmt", "yuv420p",
          "-r", "30", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out])
 
 
 def add_edit_args(ap):
+    import clip_profile
     g = ap.add_argument_group("montaža")
-    g.add_argument("--streamer", help="ime streamera (za credit, naslov i hashtagove), npr. xQc")
-    g.add_argument("--banner", help="tekst trake na vrhu (default '<streamer> · GTA VI')")
+    clip_profile.add_arg(g)
+    g.add_argument("--streamer", help="ime streamera/govornika (za credit, naslov i hashtagove), npr. xQc")
+    g.add_argument("--banner", help="tekst trake na vrhu (default: AI hook / citat / banner_fallback iz profila)")
     g.add_argument("--whisper-model", default="small", help="tiny/base/small/medium (default small)")
     g.add_argument("--no-captions", action="store_true", help="bez titlova")
     g.add_argument("--no-zoom", action="store_true", help="bez punch-in zooma")
@@ -227,13 +229,35 @@ def add_edit_args(ap):
     g.add_argument("--ai", action="store_true",
                    help="Claude piše hook i naslov, označi spoilere i preskače dosadne (treba ANTHROPIC_API_KEY, ~1-2 centa po clipu)")
     g.add_argument("--source-url", help="link na original za credit/opis (default https://twitch.tv/<streamer>)")
+    g.add_argument("--no-voice", action="store_true",
+                   help="bez glasovnog hooka (tvoj klonirani glas izgovori AI hook na početku)")
     g.add_argument("--ai-budget", type=float, default=0.75,
                    help="najviše $ AI troška po pokretanju (default 0.75); poslije hookovi bez AI-ja")
 
 
 def apply_edit_args(a):
+    import clip_profile
     import editor
+    p = clip_profile.load(a.profile)
+    print(f"   profil: {p['name']}")
     editor.set_ai_budget(a.ai_budget)
+
+
+def fetch(url, out_dir="downloads"):
+    """Link (YouTube/Twitch VOD/Kick…) → lokalna datoteka preko yt-dlp (pip install yt-dlp)."""
+    try:
+        import yt_dlp
+    except ImportError:
+        sys.exit("Za linkove instaliraj yt-dlp:  pip install yt-dlp   (ili prvo skini video sam)")
+    os.makedirs(out_dir, exist_ok=True)
+    opts = {"outtmpl": os.path.join(out_dir, "%(id)s.%(ext)s"), "format": "bv*[height<=1080]+ba/b",
+            "merge_output_format": "mkv", "quiet": True, "noprogress": True}
+    print(f"[0/4] Skidam {url} …")
+    with yt_dlp.YoutubeDL(opts) as y:
+        info = y.extract_info(url, download=True)
+        path = y.prepare_filename(info)
+    path = os.path.splitext(path)[0] + ".mkv" if not os.path.exists(path) else path
+    return path, info.get("uploader") or info.get("channel"), info.get("webpage_url") or url
 
 
 def filter_moments(a, src, candidates, want, length=None):
@@ -263,7 +287,8 @@ def render_edited(a, src, start, length, out, peak_rel, score=None):
     return editor.make_clip(src, start, length, out, mode=a.mode, peak_rel=peak_rel, streamer=a.streamer,
                             banner=a.banner, captions=not a.no_captions, whisper_model=a.whisper_model,
                             zoom=not a.no_zoom, smart=not a.fixed_length, ai=a.ai, score=score,
-                            source_url=getattr(a, "source_url", None))
+                            source_url=getattr(a, "source_url", None),
+                            voice_hook=not getattr(a, "no_voice", False))
 
 
 def hms(s):
@@ -275,13 +300,15 @@ def hms(s):
 def main():
     safe_console()
     ap = argparse.ArgumentParser(description="Auto-clipper za Shorts")
-    ap.add_argument("video", help="snimka (webm/mkv/mp4/ts)")
+    ap.add_argument("video", help="snimka (webm/mkv/mp4/ts) ili link (YouTube/Twitch VOD, treba yt-dlp)")
     ap.add_argument("--chat", help="chat .jsonl iz chat_logger.py")
     ap.add_argument("--start", type=float, help="unix vrijeme početka snimke (ako nije u imenu datoteke)")
     ap.add_argument("--chat-delay", type=float, default=6, help="koliko sekundi chat kasni za streamom (default 6)")
     ap.add_argument("--count", type=int, default=10, help="max broj clipova (default 10)")
     ap.add_argument("--length", type=float, default=35, help="duljina clipa u sekundama (max 60 za Shorts, default 35)")
-    ap.add_argument("--before", type=float, default=0.7, help="udio clipa PRIJE vrhunca (default 0.7 = build-up + reakcija)")
+    ap.add_argument("--before", type=float, default=0.3,
+                    help="udio clipa PRIJE vrhunca kad nema pametnog rezanja (default 0.3: vrhunac rano, "
+                         "jer kasni vrhunac = ljudi prijeđu dalje)")
     ap.add_argument("--min-gap", type=int, default=90, help="min razmak između clipova u sekundama (default 90)")
     ap.add_argument("--threshold", type=float, default=1.5, help="min score (niže = više clipova, default 1.5)")
     ap.add_argument("--chat-weight", type=float, default=1.5, help="težina chata naspram zvuka (default 1.5)")
@@ -293,6 +320,10 @@ def main():
     a = ap.parse_args()
     apply_edit_args(a)
 
+    if re.match(r"https?://", a.video):
+        a.video, uploader, page = fetch(a.video)
+        a.streamer = a.streamer or uploader
+        a.source_url = a.source_url or page
     if not os.path.exists(a.video):
         sys.exit(f"Ne postoji: {a.video}")
     length = min(a.length, 60)

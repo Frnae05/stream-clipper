@@ -18,6 +18,8 @@ import shutil
 import subprocess
 import tempfile
 
+import clip_profile as profile
+
 _model = None
 _model_name = None
 
@@ -201,17 +203,40 @@ def hook_quote(words, peak_rel, max_words=7, max_len=40):
     return best
 
 
-def suggest_meta(words, peak_rel, streamer, source_url):
-    quote = hook_quote(words, peak_rel, max_words=8, max_len=45)
-    name = streamer or "Streamer"
-    title = f'{name}: "{quote.upper()}" 💀 #GTA6' if quote else f"{name} GTA 6 moment 💀 #shorts"
+PROFANITY = re.compile(r"\b(f+u+c+k\w*|sh+i+t+\w*|bitch\w*|n+i+g+g+\w*|motherf\w*|dick|pussy|cunt|ass(hole)?)\b", re.I)
+
+
+def clean(text):
+    """Naslovi/hook bez psovki (YouTube ograničava oglase za psovke u naslovu i prvim sekundama).
+    Prvo slovo ostaje, ostalo zvjezdice: 'shit' → 's***'."""
+    return PROFANITY.sub(lambda m: m.group(0)[0] + "*" * (len(m.group(0)) - 1), text or "")
+
+
+def description(streamer, source_url):
+    """Upload opis iz profila: credit + (disclaimer) + hashtagovi (+ #imestreamera)."""
+    P = profile.P
+    name = streamer or "the creator"
     tag = re.sub(r"\W", "", (streamer or "").lower())
-    desc = (f"🎥 Original stream: {source_url}\nAll credit to {name}.\n\n"
-            f"#gta6 #gtavi #gta {('#' + tag) if tag else ''} #shorts")
-    return title, desc
+    parts = [P["credit"].format(url=source_url or "", streamer=name).strip()]
+    if P["disclaimer"]:
+        parts.append(P["disclaimer"])
+    return "\n".join(parts) + "\n\n" + profile.hashtags("#" + tag if tag else "")
+
+
+def suggest_meta(words, peak_rel, streamer, source_url):
+    """Naslov bez AI-ja: najbolji citat oko vrhunca."""
+    quote = clean(hook_quote(words, peak_rel, max_words=8, max_len=45))
+    name = streamer or "Streamer"
+    suffix = (" " + profile.P["title_suffix"]) if profile.P["title_suffix"] else ""
+    title = f'{name}: "{quote.upper()}" 💀{suffix}' if quote else f"{name} moment 💀{suffix}"
+    return title, description(streamer, source_url)
 
 
 # ---------------------------------------------------------------- pametno rezanje
+LEAD_MAX = 12.0    # najviše toliko s prije vrhunca
+LEAD_AFTER = 22.0  # do toliko s reakcije nakon vrhunca
+
+
 def smart_window(words, peak, min_len=30.0, max_len=40.0):
     """words: (start, end, text) u apsolutnim sekundama. Vraća (start, end) clipa:
     počinje s početkom rečenice/razgovora prije vrhunca, završava kad reakcija utihne (payoff)."""
@@ -225,17 +250,20 @@ def smart_window(words, peak, min_len=30.0, max_len=40.0):
         if b is None or b[0] - a[1] >= 1.2:
             break
     end = peak + 4 if end is None else end
-    end = min(max(end + 0.8, peak + 3), peak + 12)
-    # početak: idi unatrag dok god nema pauze ≥2 s (cijela misao), najviše 25 s prije vrhunca
+    end = min(max(end + 0.8, peak + 3), peak + LEAD_AFTER)
+    # početak: idi unatrag dok god nema pauze ≥2 s (cijela misao), ali najviše LEAD_MAX s prije vrhunca.
+    # Analitika (19.11.): s vrhuncem na 20.-26. s ~70 % ljudi prijeđe dalje – vrhunac mora doći rano.
     before = [w for w in words if w[0] < peak]
     start = peak - 6
     if before:
         i = len(before) - 1
         start = before[i][0]
-        while i > 0 and before[i][0] - before[i - 1][1] < 2.0 and before[i - 1][0] >= peak - 30:
+        while i > 0 and before[i][0] - before[i - 1][1] < 2.0 and before[i - 1][0] >= peak - LEAD_MAX:
             i -= 1
             start = before[i][0]
-    start = max(start - 0.4, peak - 30)
+    start = max(start - 0.4, peak - LEAD_MAX)
+    if end - start < min_len:  # prvo produži reakciju nakon vrhunca, tek onda kreni ranije
+        end = min(start + min_len, peak + LEAD_AFTER + 4)
     if end - start < min_len:
         start = end - min_len
     if end - start > max_len:
@@ -252,32 +280,42 @@ AI_PRICE = (4.0, 20.0)  # $ po milijun tokena (ulaz, izlaz) za claude-opus-5-5
 def set_ai_budget(dollars):
     """Najviše toliko $ AI troška po pokretanju programa; poslije toga hookovi idu bez AI-ja."""
     _ai["budget"] = dollars
-AI_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "hook": {"type": "string"},
-        "title": {"type": "string"},
-        "spoiler": {"type": "boolean"},
-        "boring": {"type": "boolean"},
-    },
-    "required": ["hook", "title", "spoiler", "boring"],
-    "additionalProperties": False,
-}
-AI_SYSTEM = (
-    "You write packaging for YouTube Shorts / TikTok clips cut from livestreams of streamers playing GTA VI. "
-    "You get the streamer's name and a transcript of what the streamer says in the clip; the line marked >>> is "
-    "the peak moment. The clip was picked because the audio and/or chat spiked there, so something likely happens "
-    "on screen even if the words alone look ordinary (callouts, short reactions); you cannot see the video, so "
-    "write hooks around the reaction and what the words suggest, without inventing specific events. "
-    "Return JSON with:\n"
-    "- hook: on-screen text shown for the whole clip, max 6 words, makes people keep watching, "
-    "written in English, describes what actually happens (never promise something the clip does not show), "
-    "no emojis, no hashtags, never imply the clip is official Rockstar content.\n"
-    "- title: upload title, max 70 characters, includes the streamer's name, ends with #GTA6, may use one emoji.\n"
-    "- spoiler: true if the transcript reveals story plot, a major mission outcome, a character's fate or the ending.\n"
-    "- boring: true ONLY if the clip is mostly a thank-you for subs/donations/bits, an ad or sponsor read, "
-    "the streamer being away (BRB), or reading out settings/menus. Ordinary gameplay talk is NOT boring."
-)
+def ai_schema():
+    props = {"hook": {"type": "string"}, "title": {"type": "string"}, "spoiler": {"type": "boolean"},
+             "boring": {"type": "boolean"}, "topic": {"type": "integer"}}
+    if profile.P["on_topic"]:
+        props["off_topic"] = {"type": "boolean"}
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+def ai_system():
+    """System prompt sastavljen iz profila (niša, primjeri naslova, što je klikabilno)."""
+    P = profile.P
+    who = f"{P['content']} {P['subject']}".strip()
+    suffix = f", ends with {P['title_suffix']}" if P["title_suffix"] else ""
+    examples = " or ".join(f"'{e}'" for e in P["title_examples"][:3])
+    s = (
+        f"You write packaging for YouTube Shorts / TikTok clips cut from {who}. "
+        "You get the speaker's name and a transcript of what they say in the clip; the line marked >>> is "
+        "the peak moment. The clip was picked because the audio and/or chat spiked there, so something likely happens "
+        "on screen even if the words alone look ordinary (callouts, short reactions); you cannot see the video, so "
+        "write hooks around the reaction and what the words suggest, without inventing specific events. "
+        "Return JSON with:\n"
+        f"- hook: on-screen text shown for the whole clip, max 6 words, makes people keep watching, "
+        f"written in {P['language']}, describes what actually happens (never promise something the clip does not "
+        "show), no emojis, no hashtags, never imply the clip is official content of a brand or company.\n"
+        f"- title: upload title in {P['language']}, max 70 characters, includes the speaker's name{suffix}, "
+        "may use one emoji. Best titles name the concrete thing the person reacts to plus the reaction, in casual "
+        f"slang, e.g. {examples}. Prefer something specific over a vague 'this moment'.\n"
+        f"- topic: 1-10, how clickable the subject is for this audience. {P['topic_guide']}\n"
+        "- spoiler: true if the transcript reveals story plot, a major outcome, a character's fate or an ending.\n"
+        "- boring: true ONLY if the clip is mostly a thank-you for subs/donations/bits, an ad or sponsor read, "
+        "the person being away (BRB), or reading out settings/menus. Ordinary talk is NOT boring."
+    )
+    if P["on_topic"]:
+        s += (f"\n- off_topic: true if the transcript clearly shows the person is NOT {P['on_topic']} "
+              "right now (e.g. a different activity altogether).")
+    return s
 
 
 def ai_meta(streamer, words, peak_rel):
@@ -313,8 +351,8 @@ def ai_meta(streamer, words, peak_rel):
             max_tokens=4000,
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": AI_SCHEMA}},
-            system=AI_SYSTEM,
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": ai_schema()}},
+            system=ai_system(),
             messages=[{"role": "user", "content": f"Streamer: {streamer}\nTranscript:\n" + "\n".join(lines)}],
         )
     except anthropic.AuthenticationError:
@@ -364,22 +402,41 @@ def video_codec():
     return list(_enc)
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+TTS_PY = (os.path.join(HERE, "tts_env", "Scripts", "python.exe") if os.name == "nt"
+          else os.path.join(HERE, "tts_env", "bin", "python"))
+
+
+def voice_line(text, out):
+    """Tvoj klonirani glas izgovori tekst (glas.py u tts_env). Vraća putanju ili None."""
+    if not (text and os.path.exists(TTS_PY) and os.path.exists(os.path.join(HERE, "glas", "ref.wav"))):
+        return None
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1")
+    try:
+        subprocess.run([TTS_PY, os.path.join(HERE, "glas.py"), text, out], cwd=HERE, env=env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=400)
+    except Exception:
+        return None
+    return out if os.path.exists(out) and os.path.getsize(out) > 1000 else None
+
+
 def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer=None,
               banner=None, captions=True, whisper_model="small", zoom=True, progress=True,
-              smart=True, ai=False, score=None, source_url=None, credit=None, extra=None):
+              smart=True, ai=False, score=None, source_url=None, credit=None, extra=None,
+              voice_hook=False):
     """Vraća naslov, ili None ako je AI ocijenio clip kao dosadan (tad se ne renderira)."""
     out_dir, out_name = os.path.split(os.path.abspath(out_path))
     stem = os.path.splitext(out_name)[0]
     vf, W, H, bottom = base_filter(mode)
     peak_rel = length * 0.7 if peak_rel is None else peak_rel
-    source_url = source_url or (f"https://twitch.tv/{streamer.lower()}" if streamer else "")
+    source_url = source_url or (f"https://twitch.tv/{streamer.lower().replace(' ', '')}" if streamer else "")
 
     words = []
     if captions:
         peak_abs = start + peak_rel
         if smart:  # jedna transkripcija šireg prozora → i rezanje i titlovi
-            w0 = max(0.0, peak_abs - 34)
-            wide = [(s + w0, e + w0, t) for s, e, t in transcribe(src, w0, 48, whisper_model)]
+            w0 = max(0.0, peak_abs - LEAD_MAX - 2)
+            wide = [(s + w0, e + w0, t) for s, e, t in transcribe(src, w0, LEAD_MAX + LEAD_AFTER + 8, whisper_model)]
             win = smart_window(wide, peak_abs)
             if win:
                 start, end = win
@@ -400,6 +457,9 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
     if meta and meta.get("boring"):
         print("   AI: dosadan trenutak (zahvala/reklama/ništa se ne događa) – preskačem")
         return None
+    if meta and meta.get("off_topic"):
+        print(f"   AI: nije na temi ({profile.P['on_topic']}) – preskačem")
+        return None
     if meta and meta.get("spoiler"):
         stem = "SPOILER_" + stem
         out_name = stem + ".mp4"
@@ -419,20 +479,37 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
     ass = "subs.ass"
     if credit is None and source_url:
         credit = re.sub(r"^https?://(www\.)?", "", source_url).rstrip("/").removesuffix("/live")
-    # hook traka na vrhu: --banner > AI hook > citat streamera > "<ime> · GTA VI"
+    # hook traka na vrhu: --banner > AI hook > citat streamera > banner_fallback iz profila
     if banner is None:
         if meta:
             banner = meta["hook"]
         else:
-            q = hook_quote(words, peak_rel)
-            banner = f'"{q}"' if q else (f"{streamer} · GTA VI" if streamer else None)
+            q = clean(hook_quote(words, peak_rel))
+            fb =profile.P["banner_fallback"].format(streamer=streamer).strip(" ·") if streamer else None
+            banner = f'"{q}"' if q else fb
     build_ass(os.path.join(tmp, ass), words, W, H, length, banner, credit, bottom)
     chain += f",subtitles={ass}[v]"
 
+    # glasovni hook (tvoj glas) na prvim sekundama; stream se za to vrijeme stiša na 30 %.
+    # Samo AI hook – citat streamera se ne čita tvojim glasom.
+    hook_in, amap, voiced = [], ["-map", "0:a?"], False
+    if voice_hook and meta and meta.get("hook"):
+        print("   glasovni hook…")
+        hv = voice_line(meta["hook"], os.path.join(tmp, "hook.wav"))
+        if hv:
+            d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                      "-of", "csv=p=0", hv], capture_output=True, text=True).stdout or 0)
+            if 0.3 < d < 6:
+                hook_in = ["-i", hv]
+                chain += (f";[0:a]volume='if(lt(t,{d + 0.35:.2f}),0.3,1)':eval=frame[a0]"
+                          f";[1:a]adelay=150|150,volume=1.1[h]"
+                          f";[a0][h]amix=inputs=2:duration=first:normalize=0[a]")
+                amap, voiced = ["-map", "[a]"], True
+
     try:
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-                        "-ss", f"{start:.2f}", "-i", os.path.abspath(src), "-t", f"{length:.2f}",
-                        "-filter_complex", chain, "-map", "[v]", "-map", "0:a?",
+                        "-ss", f"{start:.2f}", "-i", os.path.abspath(src), *hook_in, "-t", f"{length:.2f}",
+                        "-filter_complex", chain, "-map", "[v]", *amap,
                         *video_codec(), "-pix_fmt", "yuv420p",
                         "-r", "30", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
                         os.path.join(out_dir, out_name)],
@@ -448,6 +525,7 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
     with open(os.path.join(out_dir, stem + ".json"), "w", encoding="utf-8") as f:
         json.dump({"file": out_name, "title": title, "hook": banner, "description": desc,
                    "score": score, "streamer": streamer, "spoiler": bool(meta and meta.get("spoiler")),
-                   "length": round(length, 1), "peak": round(peak_rel, 1), **(extra or {})},
+                   "length": round(length, 1), "peak": round(peak_rel, 1),
+                   "ai_voice": voiced, "topic": (meta or {}).get("topic"), **(extra or {})},
                   f, ensure_ascii=False, indent=2)
     return title

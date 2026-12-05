@@ -1,0 +1,33 @@
+{
+  "_comment": "Streamers playing GTA VI (the profile this project started with).",
+  "name": "GTA VI streamer clips",
+  "content": "livestreams of streamers",
+  "subject": "playing GTA VI",
+  "title_suffix": "#GTA6",
+  "hashtags": ["#gta6", "#gtavi", "#gta", "#shorts"],
+  "banner_fallback": "{streamer} · GTA VI",
+  "credit": "🎥 Original stream: {url}\nAll credit to {streamer}.",
+  "disclaimer": "Fan channel. Not affiliated with Rockstar Games.",
+  "title_examples": [
+    "Kai Cenat got BRICKED after seeing Lucia change her outfit in GTA 6 😳",
+    "Speed can't afford rent in Vice City 😭"
+  ],
+  "topic_guide": "HIGH (8-10): reactions to Lucia or Jason (looks, outfits, relationship), character customization, wild NPCs, Vice City sights, cars, money/heists, celebrities/cameos, police chaos, new-game discoveries. MEDIUM (4-7): normal missions, driving, shopping. LOW (1-3): generic chatting, menus, things not about the game.",
+  "on_topic": "playing GTA VI (not IRL, not another game, not just chatting)",
+  "pronunciations": {
+    "\\bGTA\\s*(6|VI)\\b": "G T A six",
+    "\\bGTA\\b": "G T A",
+    "\\bIShowSpeed\\b": "I Show Speed",
+    "\\bxQc\\b": "X Q C",
+    "\\bKai\\s+Cenat\\b": "Kai Senat",
+    "\\bCenat\\b": "Senat",
+    "\\bLacy\\b": "Lacey",
+    "\\bohnePixel\\b": "ohne Pixel",
+    "\\bJynxzi\\b": "Jinxy"
+  },
+  "compilation_title": "TOP {n} GTA 6 MOMENTS TODAY",
+  "longform_title": "GTA 6 Launch Night: Best Streamer Reactions",
+  "longform_thumbnail": "GTA 6 LAUNCH NIGHT",
+  "longform_description": "The craziest GTA 6 streamer moments – all in one video.",
+  "longform_hashtags": ["#gta6", "#gtavi", "#gta6gameplay"]
+}

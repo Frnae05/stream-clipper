@@ -2,6 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 set PYTHONIOENCODING=utf-8
+set CLIPPER_PROFILE=gta6
 echo ============================================================
 echo   GTA VI CLIPPER - snima i clipa streamere automatski
 echo   Svaki streamer dobije svoj prozor. Prozori cekaju da
@@ -13,9 +14,12 @@ echo   Ako je streamer vec pokrenut, novi prozor se sam zatvori.
 echo ============================================================
 
 rem Sirove snimke se cuvaju (za duge videe): ~3 GB/h po streameru na disku D.
-start "Kai Cenat" cmd /k python live.py kaicenat --dir "%~dp0snimke\kaicenat" --record --ai --streamer "Kai Cenat"
-start "IShowSpeed" cmd /k python live.py ishowspeed --dir "%~dp0snimke\ishowspeed" --record --ai --streamer IShowSpeed
-start "Lacy" cmd /k python live.py lacy --dir "%~dp0snimke\lacy" --record --ai --streamer Lacy
+rem --no-voice: glas se dodaje samo clipovima za objavu (dodaj_glas.py), inace snimaci kasne.
+start "Kai Cenat" cmd /k python live.py kaicenat --dir "%~dp0snimke\kaicenat" --record --ai --no-voice --streamer "Kai Cenat"
+start "IShowSpeed" cmd /k python live.py ishowspeed --dir "%~dp0snimke\ishowspeed" --record --ai --no-voice --streamer IShowSpeed
+start "Jynxzi" cmd /k python live.py jynxzi --dir "%~dp0snimke\jynxzi" --record --ai --no-voice --streamer Jynxzi
+rem Lacy 19.11. u 3h vise nije igrao GTA (IRL) - zamijenjen Jynxzijem:
+rem start "Lacy" cmd /k python live.py lacy --dir "%~dp0snimke\lacy" --record --ai --no-voice --streamer Lacy
 
 rem --- Dodatni streameri. Testirano: 5 odjednom + Chrome = procesor 100 %% i Chrome se zamrzava.
 rem --- Najvise 3-4 odjednom. Za ukljucivanje makni "rem " s pocetka retka:

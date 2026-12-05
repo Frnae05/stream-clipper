@@ -8,20 +8,40 @@
 *.m4a
 *.mp3
 *.wav
+*.jsonl
 upload/
 snimke/
 clips/
 segments/
+downloads/
+longform/
+longform_test/
+top5/
+longform_zadnji_log.txt
+
+# Your own voice samples / cloned-voice reference: personal data, never commit
+glas/
+
+# Personal channel notes and branding
+kanal/
+JUTRO_PROCITAJ.md
 
 # Secrets
 .env
 *.key
 
-# Python
+# Python / local environments
 __pycache__/
 *.pyc
+.pytest_cache/
 venv/
 .venv/
+tts_env/
+_backup_*/
+
+# Runtime state
+.lock
+.live_state.json
 
 # OS / editor
 Thumbs.db

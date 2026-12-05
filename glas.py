@@ -1,0 +1,110 @@
+"""Tekst -> tvoj glas (F5-TTS, lokalno, besplatno).
+
+  tts_env\\Scripts\\python glas.py "Tekst koji treba izgovoriti" glas\\intro.wav
+  tts_env\\Scripts\\python glas.py --file tekst.txt glas\\dugi_intro.wav
+
+Referenca: glas\\ref.wav + glas\\ref.txt (9 s tvog čitanja).
+"""
+import argparse, os, subprocess, sys, tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REF_WAV = os.path.join(HERE, "glas", "ref.wav")
+REF_TXT = os.path.join(HERE, "glas", "ref.txt")
+
+
+def _patch_torchaudio():
+    # torchaudio 2.9+ traži torchcodec + ffmpeg DLL-ove; čitamo WAV preko soundfile.
+    import soundfile as sf, torch, torchaudio
+
+    def load(path, *a, **k):
+        data, sr = sf.read(str(path), dtype="float32", always_2d=True)
+        return torch.from_numpy(data.T.copy()), sr
+
+    torchaudio.load = load
+
+    # GTX 16xx (Turing bez tensor jezgri) daje šum u fp16 -> fp32. Prisili s CLIPPER_TTS_FP32=1.
+    name = torch.cuda.get_device_name() if torch.cuda.is_available() else ""
+    if "GTX 16" in name or os.environ.get("CLIPPER_TTS_FP32") == "1":
+        import f5_tts.infer.utils_infer as ui
+        orig = ui.load_checkpoint
+        ui.load_checkpoint = lambda model, ckpt_path, device, dtype=None, use_ema=True: \
+            orig(model, ckpt_path, device, dtype=torch.float32, use_ema=use_ema)
+
+
+# uvijek: hashtagovi i emoji se ne izgovaraju
+CLEANUP = [(r"#\w+", ""), (r"[^\w\s.,!?'\-:;]", "")]
+
+
+def normalize(text):
+    """Izgovor imena iz profila (pronunciations), pa čišćenje."""
+    import re
+    import clip_profile
+    for pat, rep in list(clip_profile.P["pronunciations"].items()) + CLEANUP:
+        text = re.sub(pat, rep, text, flags=re.I)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _gpu_lock(timeout=300):
+    """Samo jedan proces na grafičkoj odjednom (3 snimača mogu tražiti glas istovremeno)."""
+    import time
+    path = os.path.join(tempfile.gettempdir(), "clipper_tts.lock")
+    t0 = time.time()
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode()); os.close(fd)
+            return path
+        except FileExistsError:
+            if time.time() - os.path.getmtime(path) > 600:  # zaostali lock
+                try: os.remove(path)
+                except OSError: pass
+            elif time.time() - t0 > timeout:
+                return None
+            time.sleep(2)
+
+
+def speak(text, out, speed=1.0, seed=7):
+    lock = _gpu_lock()
+    try:
+        return _speak(normalize(text), out, speed, seed)
+    finally:
+        if lock:
+            try: os.remove(lock)
+            except OSError: pass
+
+
+def _speak(text, out, speed=1.0, seed=7):
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    _patch_torchaudio()
+    from f5_tts.api import F5TTS
+    tts = F5TTS()
+    ref_text = open(REF_TXT, encoding="utf-8-sig").read().strip()
+    tmp = os.path.join(tempfile.mkdtemp(), "raw.wav")
+    tts.infer(ref_file=REF_WAV, ref_text=ref_text + " ", gen_text=text,
+              file_wave=tmp, speed=speed, nfe_step=64, cfg_strength=1.5, seed=seed,
+              remove_silence=False)
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    # malo čišćenja + glasnoća za YouTube
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-af",
+                    # tišina se reže samo na kraju (na početku je rezalo prvu riječ)
+                    "areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.1,areverse,"
+                    "dynaudnorm=f=500:g=31:p=0.9:m=4,volume=5dB,alimiter=limit=0.9", "-ar", "48000", out], check=True)
+    return out
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("text", nargs="?")
+    ap.add_argument("out")
+    ap.add_argument("--file")
+    ap.add_argument("--speed", type=float, default=1.0)
+    ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--profile", help="profil za izgovor imena (default $CLIPPER_PROFILE)")
+    a = ap.parse_args()
+    if a.profile:
+        import clip_profile
+        clip_profile.load(a.profile)
+    text = open(a.file, encoding="utf-8-sig").read() if a.file else a.text
+    if not text:
+        sys.exit("Nema teksta.")
+    print(speak(text.strip(), a.out, a.speed, a.seed))

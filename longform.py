@@ -1,5 +1,6 @@
 """
-Dugi YouTube video (16:9) od najboljih trenutaka iz snimki – npr. "GTA 6 Launch Night".
+Dugi YouTube video (16:9) od najboljih trenutaka iz snimki live.py-a.
+Naslov, thumbnail tekst, opis i hashtagovi dolaze iz profila (--profile).
 
 Uzme najbolje ocijenjene trenutke (iz .json uz clipove koje radi live.py), izreže ih
 ŠIRE iz sirovih snimki (default 50 s), u horizontalnom formatu s titlovima i imenom
@@ -8,7 +9,8 @@ streamera, složi ih u jedan video, napravi poglavlja za opis i thumbnail.
 Upotreba:
     python longform.py                                  # zadnja 24 h, 12 trenutaka
     python longform.py --hours 12 --count 15 --voice glas\\uvod_dugi.m4a
-    python longform.py --title "GTA 6 Launch Night: Best Streamer Reactions"
+    python longform.py --profile gta6
+    python longform.py --title "Best Moments of the Week" --thumb-text "BEST OF THE WEEK"
 
 Rezultat: longform\\<datum>\\video.mp4, opis.txt (naslov, opis s poglavljima), thumbnail.jpg
 """
@@ -24,11 +26,31 @@ import tempfile
 import time
 from datetime import datetime
 
+import clip_profile
 import clipper
 import editor
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-FONT = "C\\:/Windows/Fonts/ariblk.ttf"
+
+
+def find_font():
+    """Debeli font za drawtext na Windowsu/Linuxu/macOS-u (ffmpeg treba putanju, ne ime)."""
+    for p in ("C:/Windows/Fonts/ariblk.ttf", "C:/Windows/Fonts/arialbd.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+              "/System/Library/Fonts/Supplemental/Arial Black.ttf",
+              "/Library/Fonts/Arial Bold.ttf"):
+        if os.path.exists(p):
+            return p.replace(":", "\\:")
+    return ""
+
+
+FONT = find_font()
+
+
+def dt_text(s):
+    """Tekst za ffmpeg drawtext bez znakova koji lome filter (' : \\ %)."""
+    return re.sub(r"['\\%]", "", s or "").replace(":", "\\:")
 SEG = re.compile(r"^seg_(\d{14})\.ts$|^seg_(\d{10})\.webm$")
 
 
@@ -68,7 +90,7 @@ def source_window(folder, peak_epoch, before, after, work):
             lst = os.path.join(work, f"cat_{peak_epoch}.txt")
             with open(lst, "w", encoding="utf-8") as f:
                 for _, pp in parts:
-                    f.write("file '" + pp.replace("\\", "/") + "'\n")
+                    f.write("file '" + os.path.abspath(pp).replace("\\", "/") + "'\n")
             out = os.path.join(work, f"cat_{peak_epoch}.mkv")
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
                             "-i", lst, "-c", "copy", out], check=True)
@@ -92,17 +114,22 @@ def main():
     ap.add_argument("--max-per-streamer", type=int, default=5)
     ap.add_argument("--order", choices=["time", "countdown"], default="time",
                     help="time = kronološki (priča noći), countdown = #N … #1")
-    ap.add_argument("--title", default="GTA 6 Launch Night: Best Streamer Reactions")
+    clip_profile.add_arg(ap)
+    ap.add_argument("--title", help="naslov videa (default longform_title iz profila)")
+    ap.add_argument("--thumb-text", help="veliki tekst na thumbnailu (default longform_thumbnail iz profila)")
     ap.add_argument("--voice", help="tvoj snimljeni uvod (mp3/m4a/wav)")
     ap.add_argument("--whisper-model", default="small")
     ap.add_argument("--out", default=os.path.join(ROOT, "longform"))
     a = ap.parse_args()
+    P = clip_profile.load(a.profile)
+    a.title = a.title or P["longform_title"]
+    a.thumb_text = a.thumb_text or P["longform_thumbnail"]
 
     since = time.time() - a.hours * 3600
     items = []
     for jp in glob.glob(os.path.join(a.snimke, "*", "clips", "*.json")):
         try:
-            with open(jp, encoding="utf-8") as f:
+            with open(jp, encoding="utf-8-sig") as f:
                 m = json.load(f)
         except (OSError, json.JSONDecodeError):
             continue
@@ -147,7 +174,7 @@ def main():
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{s0:.2f}", "-i", src,
                         "-frames:v", "1", "-vf", "scale=1920:1080", frame], check=True)
         vd = clipper.duration(a.voice) + 0.3
-        title = a.title.replace(":", "\\:").replace("'", "")
+        title = dt_text(a.title)
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-i", frame,
                         "-i", os.path.abspath(a.voice), "-filter_complex",
                         "[0:v]boxblur=20:2,eq=brightness=-0.3,fps=30,"
@@ -210,9 +237,9 @@ def main():
                     "-frames:v", "1", "-vf",
                     "scale=1280:720,eq=saturation=1.3:contrast=1.1,"
                     "drawbox=x=0:y=ih-230:w=iw:h=230:color=black@0.55:t=fill,"
-                    f"drawtext=fontfile='{FONT}':text='GTA 6 LAUNCH NIGHT':fontsize=96:fontcolor=0xFFE600:"
-                    "borderw=8:bordercolor=black:x=(w-text_w)/2:y=h-215,"
-                    f"drawtext=fontfile='{FONT}':text='{names.replace(':', '')}':fontsize=40:fontcolor=white:"
+                    f"drawtext=fontfile='{FONT}':text='{dt_text(a.thumb_text.upper())}':fontsize=96:"
+                    "fontcolor=0xFFE600:borderw=8:bordercolor=black:x=(w-text_w)/2:y=h-215,"
+                    f"drawtext=fontfile='{FONT}':text='{dt_text(names)}':fontsize=40:fontcolor=white:"
                     "borderw=4:bordercolor=black:x=(w-text_w)/2:y=h-90",
                     "-q:v", "2", thumb], check=True)
 
@@ -223,10 +250,10 @@ def main():
     if not chapters or chapters[0][0] != 0:
         chap = "0:00 Start\n" + chap
     title = f"{a.title} ({', '.join(streamers[:3])})"[:100]
-    desc = (f"The craziest GTA 6 streamer moments – all in one video.\n\n"
+    desc = (f"{P['longform_description']}\n\n"
             f"⏱️ Chapters\n{chap}\n\n🎥 Streams (go follow them!):\n{links}\n\n"
-            f"All credit to the streamers. Fan channel. Not affiliated with Rockstar Games.\n"
-            f"#gta6 #gtavi #gta6gameplay")
+            f"All credit to the streamers. {P['disclaimer']}".strip() + "\n"
+            + " ".join(P["longform_hashtags"]))
     with open(os.path.join(out_dir, "opis.txt"), "w", encoding="utf-8") as f:
         f.write(f"NASLOV:\n{title}\n\nOPIS:\n{desc}\n")
     shutil.rmtree(work, ignore_errors=True)
