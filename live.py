@@ -60,7 +60,7 @@ def keep_awake():
     try:
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
-        # niži prioritet (i za ffmpeg/streamlink koje pokrene): Chrome i ostatak PC-a ostaju glatki
+        # lower priority (also for the ffmpeg/streamlink it starts): Chrome and the rest of the PC stay smooth
         ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00004000)
     except Exception:
         pass
@@ -191,7 +191,7 @@ def main():
         url = a.url or f"https://twitch.tv/{a.channel}"
         threading.Thread(target=record_loop, args=(url, a.quality, a.segment, a.dir, stop), daemon=True).start()
     if not a.no_captions:
-        editor._whisper(a.whisper_model)  # učitaj odmah, ne usred prvog clipa
+        editor._whisper(a.whisper_model)  # load now, not in the middle of the first clip
 
     print(f"[live] waiting for segments in {a.dir}  (Ctrl+C to stop)")
     sizes, cache, prev = {}, {}, None
@@ -206,7 +206,7 @@ def main():
                     prev = None if name in state.setdefault("bad", []) else (epoch, path)
                     continue
                 if not ready(path, sizes, newer_exists=k + 1 < len(segs)):
-                    break  # obrađujemo redom
+                    break  # process in order
                 print(f"\n[live] processing {name} ({datetime.fromtimestamp(epoch):%H:%M:%S})")
                 ok = True
                 try:
@@ -214,7 +214,7 @@ def main():
                 except subprocess.CalledProcessError:
                     ok = False
                     print(f"   ! {name} is corrupt (ffmpeg cannot read it) – skipping and continuing")
-                except Exception as e:  # ništa ne smije ugasiti cijeli live
+                except Exception as e:  # nothing may kill the whole live run
                     ok = False
                     print(f"   ! error in {name}: {e} – skipping and continuing")
                 state["done"].append(name)
@@ -222,7 +222,7 @@ def main():
                     state.setdefault("bad", []).append(name)
                 with open(state_path, "w", encoding="utf-8") as f:
                     json.dump(state, f)
-                # prošli segment više ne treba: makni njegovu privremenu .fixed.mkv kopiju (štedi disk)
+                # the previous segment is no longer needed: remove its temporary .fixed.mkv copy (saves disk)
                 if prev:
                     cache.pop(prev[1], None)
                     junk = [os.path.splitext(prev[1])[0] + ".fixed.mkv"]
@@ -240,14 +240,14 @@ def main():
                             os.remove(p)
                         except OSError:
                             pass
-                prev = (epoch, path) if ok else None  # oštećen segment se ne koristi kao kontekst
+                prev = (epoch, path) if ok else None  # a damaged segment is not used as context
             time.sleep(5)
     except KeyboardInterrupt:
         stop.set()
-        for p in _procs:  # ne ostavljaj streamlink/ffmpeg da snimaju u pozadini
+        for p in _procs:  # don't leave streamlink/ffmpeg recording in the background
             if p.poll() is None:
                 p.terminate()
-        for p in os.listdir(a.dir):  # pospremi privremene kopije
+        for p in os.listdir(a.dir):  # clean up temporary copies
             if p.endswith(".fixed.mkv") or p == "_window.mkv":
                 try:
                     os.remove(os.path.join(a.dir, p))
@@ -274,7 +274,7 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
             prev_fixed, prev_lv = segment_data(prev[1], cache)
             win_epoch = prev[0]
         except subprocess.CalledProcessError:
-            pass  # prošli segment oštećen → radimo bez konteksta
+            pass  # previous segment damaged → work without context
     offset = len(prev_lv)
     levels = prev_lv + cur_lv
     n = len(levels)
@@ -282,7 +282,7 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
         print("   segment too short, skipping")
         return
 
-    # kontekst = prošli + ovaj segment, ali biramo samo vrhunce u OVOM segmentu
+    # context = previous + this segment, but only peaks in THIS segment are picked
     score = clipper.audio_score(levels) if any(v > -89 for v in levels) else [0.0] * n
     if os.path.exists(chat_path):
         cs = clipper.chat_score(chat_path, win_epoch, n, a.chat_delay)
@@ -292,7 +292,7 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
         return win_epoch + i if i < offset else epoch + (i - offset)
 
     cands = []
-    # vrhunac mora imati ~20 s reakcije nakon sebe (clip počinje blizu vrhunca) → ne uzimaj zadnjih 20 s
+    # a peak needs ~20 s of reaction after it (the clip starts close to the peak) → skip the last 20 s
     tail = 20 if n - offset > 120 else 0
     for i in sorted(range(offset, n - tail), key=lambda i: score[i], reverse=True):
         if score[i] < a.threshold or len(cands) >= a.per_segment * 3:
@@ -300,7 +300,7 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
         e = to_epoch(i)
         if all(abs(e - p) >= a.min_gap for p in state["peaks"] + [to_epoch(c) for c in cands]):
             cands.append(i)
-    # provjera reakcije/alerta radi se na trenutnom segmentu (vrhunci su uvijek u njemu)
+    # the reaction/alert check runs on the current segment (peaks are always in it)
     shifted = clipper.filter_moments(a, cur_fixed, [i - offset for i in cands], a.per_segment)
     chosen = [i + offset for i in shifted]
     if not chosen:
@@ -309,7 +309,7 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
 
     for i in sorted(chosen):
         start = max(0.0, min(i - length * a.before, n - length))
-        # pametno rezanje može ići do ~34 s prije vrhunca → blizu početka segmenta treba i prošli
+        # the smart cut can go up to ~34 s before the peak → near the start of a segment the previous one is needed too
         if prev_fixed and (start < offset or i - offset < 36):
             src, s = concat(prev_fixed, cur_fixed, os.path.join(a.dir, "_window.mkv")), start
         else:

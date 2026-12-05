@@ -13,7 +13,7 @@ REF_TXT = os.path.join(HERE, "glas", "ref.txt")
 
 
 def _patch_torchaudio():
-    # torchaudio 2.9+ traži torchcodec + ffmpeg DLL-ove; čitamo WAV preko soundfile.
+    # torchaudio 2.9+ needs torchcodec + ffmpeg DLLs; read WAV via soundfile instead.
     import soundfile as sf, torch, torchaudio
 
     def load(path, *a, **k):
@@ -22,7 +22,7 @@ def _patch_torchaudio():
 
     torchaudio.load = load
 
-    # GTX 16xx (Turing bez tensor jezgri) daje šum u fp16 -> fp32. Prisili s CLIPPER_TTS_FP32=1.
+    # GTX 16xx (Turing without tensor cores) outputs noise in fp16 -> fp32. Force with CLIPPER_TTS_FP32=1.
     name = torch.cuda.get_device_name() if torch.cuda.is_available() else ""
     if "GTX 16" in name or os.environ.get("CLIPPER_TTS_FP32") == "1":
         import f5_tts.infer.utils_infer as ui
@@ -31,7 +31,7 @@ def _patch_torchaudio():
             orig(model, ckpt_path, device, dtype=torch.float32, use_ema=use_ema)
 
 
-# uvijek: hashtagovi i emoji se ne izgovaraju
+# always: hashtags and emoji are not spoken
 CLEANUP = [(r"#\w+", ""), (r"[^\w\s.,!?'\-:;]", "")]
 
 
@@ -55,7 +55,7 @@ def _gpu_lock(timeout=300):
             os.write(fd, str(os.getpid()).encode()); os.close(fd)
             return path
         except FileExistsError:
-            if time.time() - os.path.getmtime(path) > 600:  # zaostali lock
+            if time.time() - os.path.getmtime(path) > 600:  # stale lock
                 try: os.remove(path)
                 except OSError: pass
             elif time.time() - t0 > timeout:
@@ -84,9 +84,9 @@ def _speak(text, out, speed=1.0, seed=7):
               file_wave=tmp, speed=speed, nfe_step=64, cfg_strength=1.5, seed=seed,
               remove_silence=False)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    # malo čišćenja + glasnoća za YouTube
+    # light cleanup + loudness for YouTube
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-af",
-                    # tišina se reže samo na kraju (na početku je rezalo prvu riječ)
+                    # silence is trimmed only at the end (at the start it cut off the first word)
                     "areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.1,areverse,"
                     "dynaudnorm=f=500:g=31:p=0.9:m=4,volume=5dB,alimiter=limit=0.9", "-ar", "48000", out], check=True)
     return out

@@ -168,7 +168,7 @@ def main():
     parts, chapters, t = [], [], 0.0
     before, after = a.each * 0.65, a.each * 0.35
     if a.voice:
-        # uvod: najbolji kadar, zamućen, naslov preko, tvoj glas
+        # intro: best frame, blurred, title on top, your voice
         best = max(chosen, key=lambda m: m.get("score") or 0)
         src, s0 = source_window(best["_dir"], best["peak_epoch"], 1, 1, work)
         frame = os.path.join(work, "intro.png")
@@ -196,7 +196,7 @@ def main():
             continue
         label = (m.get("hook") or "").strip('"')
         channel = os.path.basename(m["_dir"])
-        # "Kai Cenat: Kai Cenat did…" → bez ponavljanja imena
+        # "Kai Cenat: Kai Cenat did…" → don't repeat the name
         named = label.lower().startswith(who.lower().split()[0]) or label.lower().startswith(channel)
         banner = label if (label and named) else (f"{who}: {label}" if label else who)
         if a.order == "countdown":
@@ -215,7 +215,7 @@ def main():
 
     if not parts:
         sys.exit("Nothing was cut.")
-    # spajanje (ponovno kodiranje radi sigurnog spoja različitih izvora)
+    # concatenation (re-encoded so different sources join safely)
     n = len(parts)
     fc = "".join(f"[{i}:v]fps=30,scale=1920:1080,setsar=1[v{i}];[{i}:a]aresample=48000,"
                  f"aformat=channel_layouts=stereo[a{i}];" for i in range(n))
@@ -229,7 +229,7 @@ def main():
     print("Joining…")
     subprocess.run(cmd, check=True)
 
-    # thumbnail: kadar najboljeg trenutka + veliki tekst
+    # thumbnail: frame of the best moment + big text
     best = max(chosen, key=lambda m: m.get("score") or 0)
     src, s0 = source_window(best["_dir"], best["peak_epoch"], 0.5, 1, work)
     names = " • ".join(dict.fromkeys(m.get("streamer") or "" for m in chosen))[:60].upper()

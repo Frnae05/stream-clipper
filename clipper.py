@@ -167,10 +167,10 @@ def chat_score(chat_path, start_epoch, n, delay):
         for line in f:
             try:
                 msg = json.loads(line)
-                i = int(float(msg["t"]) - start_epoch - delay)  # chat reagira kasnije → pomakni unatrag
+                i = int(float(msg["t"]) - start_epoch - delay)  # chat reacts later → shift back
                 text = str(msg.get("m", ""))
             except (ValueError, KeyError, TypeError, AttributeError):
-                continue  # pokvarena linija (npr. prekinuto pisanje) – preskoči
+                continue  # broken line (e.g. interrupted write) – skip
             if 0 <= i < n:
                 counts[i] += 1.0 + 1.5 * len(HYPE.findall(text))
                 total += 1
@@ -180,9 +180,9 @@ def chat_score(chat_path, start_epoch, n, delay):
         return [0.0] * n
     sm = moving_avg(counts, 10)
     base = rolling_median(sm, 300)
-    # koliko je puta chat aktivniji nego inače (2x → 1.0, 4x → 3.0), max 6
+    # how many times more active chat is than usual (2x → 1.0, 4x → 3.0), max 6
     rel = [min(6.0, max(0.0, a / (b + 0.3) - 1.0)) for a, b in zip(sm, base)]
-    # chat ne reagira uvijek nakon točno `delay` s → uzmi najjaču reakciju u idućih ~10 s
+    # chat doesn't always react exactly `delay` s later → take the strongest reaction in the next ~10 s
     return [max(rel[i:i + 10]) for i in range(n)]
 
 
@@ -369,7 +369,7 @@ def main():
     for p in peaks:
         st = max(0.0, min(p - length * a.before, dur - length))
         clips.append({"peak": p, "start": round(st, 2), "score": round(score[p], 2)})
-    clips.sort(key=lambda c: c["start"])  # kronološki
+    clips.sort(key=lambda c: c["start"])  # chronological
 
     print(f"\nFound {len(clips)} moments:")
     for i, c in enumerate(clips, 1):

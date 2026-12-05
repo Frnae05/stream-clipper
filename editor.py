@@ -41,8 +41,8 @@ def transcribe(src, start, length, model_name):
     model = _whisper(model_name)
     if model is None:
         return []
-    import numpy as np  # dolazi s faster-whisper
-    # ffmpeg dekodira sam (izbjegava probleme s PyAV verzijama)
+    import numpy as np  # comes with faster-whisper
+    # ffmpeg decodes it itself (avoids PyAV version issues)
     raw = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.2f}",
                           "-i", src, "-t", f"{length:.2f}", "-vn", "-ac", "1", "-ar", "16000",
                           "-f", "f32le", "-"], check=True, capture_output=True).stdout
@@ -82,12 +82,12 @@ def check_moment(src, peak, model_name, min_words=4):
     if black >= 5:
         return False, f"black screen {black:.0f}/14 s (scene change / BRB / loading)"
     words = transcribe(src, max(0.0, peak - 6), 14, model_name)
-    if _model is None:  # nema Whispera → ne možemo provjeriti, pusti
+    if _model is None:  # no Whisper → can't check, let it through
         return True, ""
     text = " ".join(w[2] for w in words)
     if ALERT.search(text):
         return False, f'thank-you/alert: "{text[:60]}"'
-    # "thank you" točno u vrhuncu = gotovo uvijek reakcija na donation/sub alert
+    # "thank you" right at the peak = almost always a reaction to a donation/sub alert
     at_peak = " ".join(w[2] for w in words if 4 <= w[0] <= 11).lower()
     if "thank" in at_peak:
         return False, f'thank-you at the peak: "{at_peak[:50]}"'
@@ -107,7 +107,7 @@ def _esc(s):
 
 
 def build_ass(path, words, W, H, length, banner, credit, video_bottom):
-    cap_y = video_bottom - 230 if H > W else 120  # odmah ispod gameplaya (vertikalno) / dno (horizontalno)
+    cap_y = video_bottom - 230 if H > W else 120  # right below the gameplay (vertical) / bottom (horizontal)
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0", "",
         "[V4+ Styles]",
@@ -122,15 +122,15 @@ def build_ass(path, words, W, H, length, banner, credit, video_bottom):
         lines.append(f"Dialogue: 1,{_ts(0)},{_ts(length)},Banner,,0,0,0,,{_esc(banner.upper())}")
     if credit:
         lines.append(f"Dialogue: 1,{_ts(0)},{_ts(length)},Credit,,0,0,0,,{_esc(credit)}")
-    # grupe po 3 riječi, aktivna riječ žuta + malo veća
+    # groups of 3 words, the active word yellow + slightly bigger
     for g in range(0, len(words), 3):
         grp = words[g:g + 3]
         for k, (ws, we, _) in enumerate(grp):
             end = grp[k + 1][0] if k + 1 < len(grp) else we + 0.15
-            nxt = g + k + 1  # nikad preko sljedeće riječi → nema dva reda titlova odjednom
+            nxt = g + k + 1  # never past the next word → never two caption lines at once
             if nxt < len(words):
                 end = min(end, words[nxt][0])
-            end = min(end, ws + 1.0)  # Whisper zna "razvući" riječ preko glazbe/tišine
+            end = min(end, ws + 1.0)  # Whisper sometimes "stretches" a word over music/silence
             end = max(end, ws + 0.05)
             parts = []
             for j, (_, _, txt) in enumerate(grp):
@@ -144,14 +144,14 @@ def build_ass(path, words, W, H, length, banner, credit, video_bottom):
 # ---------------------------------------------------------------- video filters
 def base_filter(mode):
     """Vraća (filter, W, H, visina gameplay pruge na dnu ekrana)."""
-    # fps=30 na ulazu: snimka taba ima promjenjiv framerate (VFR), a zoompan broji sličice
-    # → bez ovoga bi se slika i zvuk razišli
+    # fps=30 on input: a tab recording has a variable frame rate (VFR) and zoompan counts frames
+    # → without this, video and audio would drift apart
     if mode == "blur":
         vf = ("[0:v]fps=30,split=2[a][b];"
               "[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
               "boxblur=25:2,eq=brightness=-0.08[bg];"
               "[b]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1")
-        return vf, 1080, 1920, (1920 - 608) // 2  # 16:9 u 1080 širine = 608 visine
+        return vf, 1080, 1920, (1920 - 608) // 2  # 16:9 at 1080 wide = 608 high
     if mode == "crop":
         return "[0:v]fps=30,scale=-2:1920,crop=1080:1920,setsar=1", 1080, 1920, 420
     return "[0:v]fps=30,scale=-2:1080,crop=1920:1080,setsar=1", 1920, 1080, 0
@@ -184,14 +184,14 @@ def hook_quote(words, peak_rel, max_words=7, max_len=40):
         if not (peak_rel - 1 <= t0 <= peak_rel + 8):
             continue
         text = " ".join(w[2] for w in s)
-        j = i + 1  # spoji ponavljanja
+        j = i + 1  # merge repeats
         while j < len(sents) and " ".join(w[2] for w in sents[j]).lower() == text.lower() and len(text) < max_len:
             text += " " + " ".join(w[2] for w in sents[j])
             j += 1
         n = len(text.split())
         score = ((3 if "!" in text else 0)
                  + (1 if 3 <= n <= max_words else -abs(n - max_words) * 0.5 if n > max_words else 0)
-                 + (1 if t0 >= peak_rel else 0)  # reakcija dolazi nakon vrhunca
+                 + (1 if t0 >= peak_rel else 0)  # the reaction comes after the peak
                  - abs(t0 - peak_rel) * 0.15)
         if score > best_score:
             best, best_score = text, score
@@ -232,9 +232,9 @@ def suggest_meta(words, peak_rel, streamer, source_url):
     return title, description(streamer, source_url)
 
 
-# ---------------------------------------------------------------- pametno rezanje
-LEAD_MAX = 12.0    # najviše toliko s prije vrhunca
-LEAD_AFTER = 22.0  # do toliko s reakcije nakon vrhunca
+# ---------------------------------------------------------------- smart cut
+LEAD_MAX = 12.0    # at most this many s before the peak
+LEAD_AFTER = 22.0  # up to this many s of reaction after the peak
 
 
 def smart_window(words, peak, min_len=30.0, max_len=40.0):
@@ -242,7 +242,7 @@ def smart_window(words, peak, min_len=30.0, max_len=40.0):
     počinje s početkom rečenice/razgovora prije vrhunca, završava kad reakcija utihne (payoff)."""
     if len(words) < 3:
         return None
-    # kraj: prva pauza ≥1.2 s u govoru nakon vrhunca (+2 s), uz malo "zraka"
+    # end: first pause ≥1.2 s in speech after the peak (+2 s), with a little "air"
     end = None
     after = [w for w in words if w[1] >= peak + 2]
     for a, b in zip(after, after[1:] + [None]):
@@ -251,8 +251,8 @@ def smart_window(words, peak, min_len=30.0, max_len=40.0):
             break
     end = peak + 4 if end is None else end
     end = min(max(end + 0.8, peak + 3), peak + LEAD_AFTER)
-    # početak: idi unatrag dok god nema pauze ≥2 s (cijela misao), ali najviše LEAD_MAX s prije vrhunca.
-    # Analitika (19.11.): s vrhuncem na 20.-26. s ~70 % ljudi prijeđe dalje – vrhunac mora doći rano.
+    # start: go back until a pause ≥2 s (a whole thought), but at most LEAD_MAX s before the peak.
+    # Analytics: with the peak at second 20-26, ~70 % of viewers swiped away – the peak must come early.
     before = [w for w in words if w[0] < peak]
     start = peak - 6
     if before:
@@ -262,7 +262,7 @@ def smart_window(words, peak, min_len=30.0, max_len=40.0):
             i -= 1
             start = before[i][0]
     start = max(start - 0.4, peak - LEAD_MAX)
-    if end - start < min_len:  # prvo produži reakciju nakon vrhunca, tek onda kreni ranije
+    if end - start < min_len:  # first extend the reaction after the peak, only then start earlier
         end = min(start + min_len, peak + LEAD_AFTER + 4)
     if end - start < min_len:
         start = end - min_len
@@ -271,10 +271,10 @@ def smart_window(words, peak, min_len=30.0, max_len=40.0):
     return max(0.0, start), end
 
 
-# ---------------------------------------------------------------- AI hook / naslov (opcionalno)
+# ---------------------------------------------------------------- AI hook / title (optional)
 _ai = {"client": None, "off": False, "spent": 0.0, "budget": None, "calls": 0}
 AI_MODEL = "claude-opus-5-5"
-AI_PRICE = (4.0, 20.0)  # $ po milijun tokena (ulaz, izlaz) za claude-opus-5-5
+AI_PRICE = (4.0, 20.0)  # $ per million tokens (input, output) for claude-opus-5-5
 
 
 def set_ai_budget(dollars):
@@ -367,7 +367,7 @@ def ai_meta(streamer, words, peak_rel):
         else:
             print(f"   (AI error, skipping AI for this clip: {msg[:120]})")
         return None
-    except Exception as e:  # npr. nema nikakvih vjerodajnica
+    except Exception as e:  # e.g. no credentials at all
         print(f"   (AI off: {e})")
         _ai["off"] = True
         return None
@@ -434,7 +434,7 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
     words = []
     if captions:
         peak_abs = start + peak_rel
-        if smart:  # jedna transkripcija šireg prozora → i rezanje i titlovi
+        if smart:  # one transcription of a wider window → both cutting and captions
             w0 = max(0.0, peak_abs - LEAD_MAX - 2)
             wide = [(s + w0, e + w0, t) for s, e, t in transcribe(src, w0, LEAD_MAX + LEAD_AFTER + 8, whisper_model)]
             win = smart_window(wide, peak_abs)
@@ -466,21 +466,21 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
         print("   AI: SPOILER – file marked, do not post without a warning")
 
     chain = vf
-    if zoom:  # punch-in 1.15x od ~0.3s prije vrhunca, 3s
+    if zoom:  # punch-in 1.15x from ~0.3 s before the peak, for 3 s
         P = peak_rel
         z = f"1+0.15*clip((it-{P - 0.3:.2f})/0.25,0,1)*clip(({P + 3:.2f}-it)/0.3,0,1)"
         chain += f",zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={W}x{H}:fps=30"
-    if progress:  # traka napretka: crvena pruga klizi s lijeva (drawbox s w=iw*t/L novi ffmpeg odbija jer je w=0 na t=0)
+    if progress:  # progress bar: a red strip slides in from the left (newer ffmpeg rejects drawbox with w=iw*t/L because w=0 at t=0)
         chain += (f"[pre];color=c=0xFF2D55:s={W}x16:r=30[pb];"
                   f"[pre][pb]overlay=x='-w+w*t/{length:.2f}':y=main_h-16:shortest=1")
 
-    # .ass ide u kratku temp mapu: subtitles filter ne voli "C:" u putanji, a duboke mape
-    # mogu prijeći Windowsov limit od 260 znakova
+    # the .ass goes into a short temp folder: the subtitles filter dislikes "C:" in paths, and deep folders
+    # can exceed the Windows 260-character limit
     tmp = tempfile.mkdtemp(prefix="clip_")
     ass = "subs.ass"
     if credit is None and source_url:
         credit = re.sub(r"^https?://(www\.)?", "", source_url).rstrip("/").removesuffix("/live")
-    # hook traka na vrhu: --banner > AI hook > citat streamera > banner_fallback iz profila
+    # hook banner on top: --banner > AI hook > streamer quote > banner_fallback from the profile
     if banner is None:
         if meta:
             banner = meta["hook"]
@@ -491,8 +491,8 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
     build_ass(os.path.join(tmp, ass), words, W, H, length, banner, credit, bottom)
     chain += f",subtitles={ass}[v]"
 
-    # glasovni hook (tvoj glas) na prvim sekundama; stream se za to vrijeme stiša na 30 %.
-    # Samo AI hook – citat streamera se ne čita tvojim glasom.
+    # voice hook (your voice) in the first seconds; the stream is ducked to 30 % meanwhile.
+    # Only the AI hook – a streamer quote is never read in your voice.
     hook_in, amap, voiced = [], ["-map", "0:a?"], False
     if voice_hook and meta and meta.get("hook"):
         print("   voice hook…")
@@ -514,7 +514,7 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
                             *video_codec(), "-pix_fmt", "yuv420p",
                             "-r", "30", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
                             os.path.join(out_dir, out_name)],
-                           cwd=tmp, capture_output=True, text=True, errors="replace")  # cwd → subtitles vidi samo "subs.ass"
+                           cwd=tmp, capture_output=True, text=True, errors="replace")  # cwd → subtitles only sees "subs.ass"
         if r.returncode != 0:
             raise RuntimeError(f"ffmpeg failed to render {out_name}:\n{r.stderr.strip()[-1500:]}")
     finally:

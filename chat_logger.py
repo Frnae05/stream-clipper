@@ -27,7 +27,7 @@ def run(channel: str, out_path: str, quiet: bool = False) -> None:
         while True:
             try:
                 sock = socket.create_connection((HOST, PORT), timeout=300)
-                nick = f"justinfan{random.randint(10000, 99999)}"  # anonimni read-only login
+                nick = f"justinfan{random.randint(10000, 99999)}"  # anonymous read-only login
                 sock.sendall(f"NICK {nick}\r\nJOIN #{channel}\r\n".encode())
                 print(f"[chat] connected to #{channel} → {out_path}")
                 buf = ""
@@ -46,7 +46,7 @@ def run(channel: str, out_path: str, quiet: bool = False) -> None:
                             text = msg.partition(" :")[2]
                             out.write(json.dumps({"t": round(time.time(), 2), "u": user, "m": text}, ensure_ascii=False) + "\n")
                             count += 1
-                    if time.time() - last_flush > 2:  # live.py čita datoteku dok traje stream
+                    if time.time() - last_flush > 2:  # live.py reads the file while the stream is running
                         out.flush()
                         last_flush = time.time()
                         if not quiet:
@@ -54,7 +54,7 @@ def run(channel: str, out_path: str, quiet: bool = False) -> None:
             except KeyboardInterrupt:
                 print(f"\n[chat] stopped. {count} messages in total.")
                 return
-            except Exception as e:  # mreža pukne → reconnect
+            except Exception as e:  # network drops → reconnect
                 print(f"\n[chat] {e} – reconnecting in 5 s")
                 time.sleep(5)
 

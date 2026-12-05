@@ -49,7 +49,7 @@ def ass_file(path, W, H, events):
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     for s, e, style, text in events:
-        pre = "\\N\\N\\N\\N" if style == "Name" else ""  # ime ispod broja
+        pre = "\\N\\N\\N\\N" if style == "Name" else ""  # name below the number
         hdr.append(f"Dialogue: 5,{editor._ts(s)},{editor._ts(e)},{style},,0,0,0,,{pre}{editor._esc(text)}")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(hdr) + "\n")
@@ -88,14 +88,14 @@ def main():
     if not items:
         sys.exit("No clips with .json data in those folders (make them with clipper.py or live.py).")
     best, per = [], {}
-    for it in sorted(items, key=lambda x: x[0], reverse=True):  # najviše --max-per-streamer po streameru
+    for it in sorted(items, key=lambda x: x[0], reverse=True):  # at most --max-per-streamer per streamer
         who = it[2].get("streamer") or "?"
         if per.get(who, 0) < a.max_per_streamer:
             best.append(it)
             per[who] = per.get(who, 0) + 1
         if len(best) >= a.top:
             break
-    best.reverse()  # #N … #1 – najbolji na kraju drži gledatelje do kraja
+    best.reverse()  # #N … #1 – the best one last keeps viewers to the end
     n = len(best)
     print(f"Compilation of {n} clips:")
     for k, (sc, p, m) in enumerate(best):
@@ -129,10 +129,10 @@ def main():
     else:
         print("  (no --voice: no intro – your own voice is what YouTube values most for monetisation)")
 
-    trims = {}  # indeks ulaza → (start, trajanje)
+    trims = {}  # input index → (start, duration)
     for k, (sc, p, m) in enumerate(best):
         d = dur(p)
-        if d > a.max_each:  # vrhunac rano (~35 %), ostatak reakcija – kasni vrhunac = ljudi odu
+        if d > a.max_each:  # peak early (~35 %), the rest is reaction – a late peak = people swipe away
             pk = m.get("peak") or d * 0.4
             s0 = min(max(0.0, pk - a.max_each * 0.35), d - a.max_each)
             trims[len(inputs)] = (s0, a.max_each)
@@ -154,10 +154,10 @@ def main():
     def audio(i):
         if has_audio(inputs[i]):
             return f"[{i}:a]{trim(i, 'a')}aresample=48000,aformat=channel_layouts=stereo[a{i}];"
-        d = trims[i][1] if i in trims else dur(inputs[i])  # clip bez zvuka → tišina iste duljine
+        d = trims[i][1] if i in trims else dur(inputs[i])  # clip without audio → silence of the same length
         return f"aevalsrc=0:d={d:.2f}:s=48000,aformat=channel_layouts=stereo[a{i}];"
 
-    # horizontalni clip se ne razvlači: smanji u okvir i dodaj crne rubove
+    # a horizontal clip is not stretched: scale it into the frame and pad with black bars
     fc = "".join(f"[{i}:v]{trim(i, 'v')}fps=30,scale={W}:{H}:force_original_aspect_ratio=decrease,"
                  f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1[v{i}];" + audio(i)
                  for i in range(len(inputs)))
