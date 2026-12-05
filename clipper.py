@@ -32,7 +32,7 @@ HYPE = re.compile(
 
 
 def safe_console():
-    """Windows konzola/redirect ne zna uvijek ispisati ✂ 💀 č ć – nikad ne smije srušiti program."""
+    """A Windows console/redirect cannot always print ✂ 💀 – that must never crash the program."""
     for s in (sys.stdout, sys.stderr):
         try:
             s.reconfigure(errors="replace")
@@ -55,7 +55,7 @@ def duration(path):
 
 
 def fix_webm(path):
-    """MediaRecorder WebM nema seek index → remux u MKV (brzo, bez re-enkodiranja)."""
+    """MediaRecorder WebM has no seek index → remux to MKV (fast, no re-encoding)."""
     if not path.lower().endswith(".webm"):
         return path
     fixed = os.path.splitext(path)[0] + ".fixed.mkv"
@@ -75,7 +75,7 @@ def fix_webm(path):
 
 
 def audio_levels(path):
-    """Vraća listu RMS glasnoće (dB) za svaku sekundu snimke."""
+    """Returns a list of RMS loudness (dB) for every second of the recording."""
     print("[2/4] Analysing audio…")
     has_audio = run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
                      "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
@@ -120,7 +120,7 @@ def moving_avg(x, w):
 
 
 def rolling_median(x, w, step=5):
-    """Spori pozadinski nivo (da glasne scene ne budu 'zanimljive' cijelo vrijeme)."""
+    """Slow background level (so loud scenes are not 'interesting' the whole time)."""
     n, h = len(x), w // 2
     if n == 0:
         return []
@@ -144,7 +144,7 @@ def rolling_median(x, w, step=5):
 
 
 def zscore(x, min_sd=1.0):
-    """min_sd: kod jednoličnog signala sd je ~0 pa bi i sitni šum izgledao kao 'vrhunac'."""
+    """min_sd: for a flat signal sd is ~0, so even tiny noise would look like a 'peak'."""
     if not x:
         return []
     m = sum(x) / len(x)
@@ -245,7 +245,7 @@ def apply_edit_args(a):
 
 
 def fetch(url, out_dir="downloads"):
-    """Link (YouTube/Twitch VOD/Kick…) → lokalna datoteka preko yt-dlp (pip install yt-dlp)."""
+    """Link (YouTube/Twitch VOD/Kick…) → local file via yt-dlp (pip install yt-dlp)."""
     try:
         import yt_dlp
     except ImportError:
@@ -262,7 +262,7 @@ def fetch(url, out_dir="downloads"):
 
 
 def filter_moments(a, src, candidates, want, length=None):
-    """candidates: indeksi vrhunaca, od najjačeg. Vraća do `want` koji prođu provjeru."""
+    """candidates: peak indices, strongest first. Returns up to `want` that pass the check."""
     if a.no_filter or want <= 0:
         return candidates[:want]
     import editor

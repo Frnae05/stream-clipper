@@ -34,7 +34,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
 def find_font():
-    """Debeli font za drawtext na Windowsu/Linuxu/macOS-u (ffmpeg treba putanju, ne ime)."""
+    """Bold font for drawtext on Windows/Linux/macOS (ffmpeg needs a path, not a name)."""
     for p in ("C:/Windows/Fonts/ariblk.ttf", "C:/Windows/Fonts/arialbd.ttf",
               "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
               "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
@@ -49,7 +49,7 @@ FONT = find_font()
 
 
 def dt_text(s):
-    """Tekst za ffmpeg drawtext bez znakova koji lome filter (' : \\ %)."""
+    """Text for ffmpeg drawtext without characters that break the filter (' : \\ %)."""
     return re.sub(r"['\\%]", "", s or "").replace(":", "\\:")
 SEG = re.compile(r"^seg_(\d{14})\.ts$|^seg_(\d{10})\.webm$")
 
@@ -73,7 +73,7 @@ def segments(folder):
 
 
 def source_window(folder, peak_epoch, before, after, work):
-    """Vrati (datoteka, start) za prozor oko vrhunca; spaja dva segmenta ako treba."""
+    """Returns (file, start) for the window around the peak; joins two segments if needed."""
     segs = segments(folder)
     for k, (e, p) in enumerate(segs):
         d = clipper.duration(p)
@@ -107,8 +107,8 @@ def hms(s):
 def main():
     clipper.safe_console()
     ap = argparse.ArgumentParser(description="Long 16:9 video from the best live moments")
-    ap.add_argument("--recordings", "--snimke", dest="snimke", default=os.path.join(ROOT, "snimke"),
-                    help="folder with one subfolder per streamer (live.py --dir), default snimke/")
+    ap.add_argument("--recordings", default=os.path.join(ROOT, "recordings"),
+                    help="folder with one subfolder per streamer (live.py --dir), default recordings/")
     ap.add_argument("--hours", type=float, default=24, help="moments from the last N hours (default 24)")
     ap.add_argument("--count", type=int, default=12, help="number of moments (default 12 ≈ 10 min)")
     ap.add_argument("--each", type=float, default=50, help="seconds per moment (default 50)")
@@ -128,7 +128,7 @@ def main():
 
     since = time.time() - a.hours * 3600
     items = []
-    for jp in glob.glob(os.path.join(a.snimke, "*", "clips", "*.json")):
+    for jp in glob.glob(os.path.join(a.recordings, "*", "clips", "*.json")):
         try:
             with open(jp, encoding="utf-8-sig") as f:
                 m = json.load(f)

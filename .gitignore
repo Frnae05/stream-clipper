@@ -10,17 +10,17 @@
 *.wav
 *.jsonl
 upload/
-snimke/
+recordings/
 clips/
 segments/
 downloads/
 longform/
 longform_test/
 top5/
-longform_zadnji_log.txt
+longform_last_log.txt
 
 # Your own voice samples / cloned-voice reference: personal data, never commit
-glas/
+voice/
 
 # Personal channel notes and branding
 kanal/

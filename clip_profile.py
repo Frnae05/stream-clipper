@@ -5,7 +5,7 @@ lives in a small JSON file in profiles/, so the clipper itself stays generic.
     python clipper.py vod.mp4 --profile profiles/my_podcast.json
 
 Pick the profile with --profile, or set the CLIPPER_PROFILE environment variable.
-Only stdlib here: glas.py (separate TTS venv) imports this module too.
+Only stdlib here: voice.py (separate TTS venv) imports this module too.
 """
 import json
 import os

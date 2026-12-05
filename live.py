@@ -35,9 +35,9 @@ def seg_epoch(m):
 
 
 def ready(path, sizes, newer_exists):
-    """Segment je gotov kad se zatvori: nema .crswap, ima sadržaj, veličina se ne mijenja.
-    .ts segment (izravno snimanje) je gotov tek kad postoji noviji ili kad 60 s ne raste
-    (stream može na par sekundi zastati usred segmenta)."""
+    """A segment is done once closed: no .crswap, has content, size no longer changes.
+    A .ts segment (direct recording) is done only when a newer one exists or it has not grown for 60 s
+    (a stream can stall for a few seconds mid-segment)."""
     if os.path.exists(path + ".crswap"):
         return False
     try:
@@ -56,7 +56,7 @@ _procs = []
 
 
 def keep_awake():
-    """Dok live.py radi, Windows ne smije u sleep (inače snimanje stane). Kao video player – ništa se ne mijenja trajno."""
+    """While live.py runs, Windows must not sleep (or recording stops). Like a video player – nothing changes permanently."""
     try:
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
@@ -87,7 +87,7 @@ def pid_alive(pid):
 
 
 def take_lock(d):
-    """Samo jedan live.py po mapi (npr. ako se START skripta pokrene dvaput)."""
+    """Only one live.py per folder (e.g. if the START script is run twice)."""
     lock = os.path.join(d, ".lock")
     try:
         with open(lock, encoding="utf-8") as f:
@@ -102,8 +102,8 @@ def take_lock(d):
 
 
 def record_loop(url, quality, seg_len, out_dir, stop):
-    """Snima stream izravno (streamlink → ffmpeg) u segmente seg_YYYYmmddHHMMSS.ts.
-    Ako stream nije live, čeka i pokušava ponovno – može se pokrenuti prije početka streama."""
+    """Records the stream directly (streamlink → ffmpeg) into segments seg_YYYYmmddHHMMSS.ts.
+    If the stream is not live it waits and retries – it can be started before the stream begins."""
     import sys
     while not stop.is_set():
         sl = subprocess.Popen([sys.executable, "-m", "streamlink", "--twitch-disable-ads",

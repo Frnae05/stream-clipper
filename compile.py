@@ -37,7 +37,7 @@ def has_audio(path):
 
 
 def ass_file(path, W, H, events):
-    """events: (start, end, style, text). Stilovi: Num (veliki broj), Title (naslov uvoda), Name."""
+    """events: (start, end, style, text). Styles: Num (big number), Title (intro title), Name."""
     hdr = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0", "",
         "[V4+ Styles]",

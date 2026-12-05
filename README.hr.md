@@ -33,7 +33,7 @@ python clipper.py vod.mkv --dry-run      # samo ispiše pronađene trenutke
 | `anthropic` + `ANTHROPIC_API_KEY` | `--ai`: hook, naslov, ocjena teme 1–10, oznake spoiler / dosadno / nije na temi (~0,5 centa po clipu, ograničeno s `--ai-budget`) |
 | `streamlink` | `live.py --record`: izravno snima Twitch / YouTube / Kick, bez reklama |
 | `yt-dlp` | umjesto datoteke možeš dati link |
-| F5-TTS (`requirements-voice.txt`, zasebni venv) | tvoj klonirani glas čita hook (`dodaj_glas.py`, `glas.py`) |
+| F5-TTS (`requirements-voice.txt`, zasebni venv) | tvoj klonirani glas čita hook (`add_voice.py`, `voice.py`) |
 
 I bez ijednog od njih radi: detekcija trenutaka po zvuku, rezanje i vertikalna montaža.
 
@@ -45,15 +45,15 @@ I bez ijednog od njih radi: detekcija trenutaka po zvuku, rezanje i vertikalna m
 ## Live: clipovi dok stream traje
 
 ```bash
-python live.py kaicenat --dir snimke/kai --record --ai --streamer "Kai Cenat"
-python live.py speed --dir snimke/speed --record --url https://www.youtube.com/@IShowSpeed/live
+python live.py kaicenat --dir recordings/kai --record --ai --streamer "Kai Cenat"
+python live.py speed --dir recordings/speed --record --url https://www.youtube.com/@IShowSpeed/live
 ```
 
 Snima segmente od 10 minuta i bilježi Twitch chat. Iz svakog segmenta dobiješ do `--per-segment` gotovih
 clipova u `<dir>/clips`. Ako stream nije uživo, čeka ga. Računalo ne ide u sleep, a po mapi radi samo jedan proces.
 
-Na Windowsu su tu gotove skripte za GTA VI postav: `START_GTA6.bat`, `NAPRAVI_TOP5.bat`, `NAPRAVI_DUGI_VIDEO.bat`
-i `NAPRAVI_GLAS.bat`. Same postavljaju profil `gta6`. Za drugu nišu kopiraj skriptu i promijeni
+Na Windowsu su tu gotove skripte za GTA VI postav: `START_GTA6.bat`, `MAKE_TOP5.bat`, `MAKE_LONG_VIDEO.bat`
+i `MAKE_VOICE.bat`. Same postavljaju profil `gta6`. Za drugu nišu kopiraj skriptu i promijeni
 `CLIPPER_PROFILE` i imena streamera.
 
 ## Ostali alati
@@ -63,7 +63,7 @@ i `NAPRAVI_GLAS.bat`. Same postavljaju profil `gta6`. Za drugu nišu kopiraj skr
 | `compile.py clips/ --top 5 --voice uvod.m4a` | vertikalni „TOP 5" s odbrojavanjem i tvojim glasom na početku |
 | `longform.py --hours 12 --count 12` | dugi 16:9 video od najboljih live trenutaka + poglavlja + thumbnail |
 | `upload_prep.py upload/ clip.mp4` | ponovno kodira ispod ~9,5 MB (za alate za upload s ograničenjem veličine) |
-| `dodaj_glas.py clip.mp4` | dodaje hook tvojim kloniranim glasom na gotov clip |
+| `add_voice.py clip.mp4` | dodaje hook tvojim kloniranim glasom na gotov clip |
 | `chat_logger.py` / `recorder.html` | zasebno bilježenje Twitch chata / snimanje taba u pregledniku |
 
 ## Profili
@@ -139,5 +139,5 @@ clipove i compilation iz sintetičkog streama. CI ih pokreće na Linuxu i Window
 
 * Clipaj odgovorno: navedi autore (program to radi sam), poštuj pravila platformi i pravila clipanja svakog
   streamera (neki ih izričito dopuštaju ili imaju plaćene clipping programe).
-* Mapa `glas/` (tvoje glasovne snimke) je u `.gitignore`. Nikad je ne commitaj.
+* Mapa `voice/` (tvoje glasovne snimke) je u `.gitignore`. Nikad je ne commitaj.
 * Licenca: MIT (vidi [LICENSE](LICENSE)). English: [README.md](README.md).

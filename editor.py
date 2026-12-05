@@ -67,7 +67,7 @@ ALERT = re.compile(
 
 
 def black_seconds(src, start, length):
-    """Koliko sekundi je slika (gotovo) crna – prijelazi scena, BRB ekrani, učitavanje."""
+    """How many seconds the picture is (almost) black – scene changes, BRB screens, loading."""
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-ss", f"{start:.2f}", "-i", src,
                         "-t", f"{length:.2f}", "-an", "-vf", "fps=5,blackdetect=d=0.4:pic_th=0.85:pix_th=0.10",
                         "-f", "null", "-"], capture_output=True, text=True, errors="replace")
@@ -75,9 +75,9 @@ def black_seconds(src, start, length):
 
 
 def check_moment(src, peak, model_name, min_words=4):
-    """Brza provjera kandidata prije rezanja. Vraća (ok, razlog).
-    Odbija: zahvale na subu/donaciji (glasan alert ≠ zanimljiv trenutak)
-            i vrhunce bez reakcije streamera (samo buka igre/glazba)."""
+    """Quick check of a candidate before cutting. Returns (ok, reason).
+    Rejects: thank-yous for subs/donations (a loud alert ≠ an interesting moment)
+             and peaks without a streamer reaction (only game noise/music)."""
     black = black_seconds(src, max(0.0, peak - 6), 14)
     if black >= 5:
         return False, f"black screen {black:.0f}/14 s (scene change / BRB / loading)"
@@ -143,7 +143,7 @@ def build_ass(path, words, W, H, length, banner, credit, video_bottom):
 
 # ---------------------------------------------------------------- video filters
 def base_filter(mode):
-    """Vraća (filter, W, H, visina gameplay pruge na dnu ekrana)."""
+    """Returns (filter, W, H, y of the bottom of the gameplay strip)."""
     # fps=30 on input: a tab recording has a variable frame rate (VFR) and zoompan counts frames
     # → without this, video and audio would drift apart
     if mode == "blur":
@@ -168,8 +168,8 @@ def quote_near(words, peak_rel, n=8, max_len=45):
 
 
 def hook_quote(words, peak_rel, max_words=7, max_len=40):
-    """Najbolja rečenica streamera uz vrhunac za hook: prednost uzvicima (!) i kratkim rečenicama.
-    Uzastopne iste rečenice spaja ("COME ON! COME ON!")."""
+    """Best streamer sentence near the peak for the hook: prefers exclamations (!) and short sentences.
+    Merges repeated sentences ("COME ON! COME ON!")."""
     sents, cur = [], []
     for w in words:
         cur.append(w)
@@ -207,13 +207,13 @@ PROFANITY = re.compile(r"\b(f+u+c+k\w*|sh+i+t+\w*|bitch\w*|n+i+g+g+\w*|motherf\w
 
 
 def clean(text):
-    """Naslovi/hook bez psovki (YouTube ograničava oglase za psovke u naslovu i prvim sekundama).
-    Prvo slovo ostaje, ostalo zvjezdice: 'shit' → 's***'."""
+    """Titles/hooks without swearing (YouTube limits ads for profanity in the title and first seconds).
+    The first letter stays, the rest become asterisks: 'shit' → 's***'."""
     return PROFANITY.sub(lambda m: m.group(0)[0] + "*" * (len(m.group(0)) - 1), text or "")
 
 
 def description(streamer, source_url):
-    """Upload opis iz profila: credit + (disclaimer) + hashtagovi (+ #imestreamera)."""
+    """Upload description from the profile: credit + (disclaimer) + hashtags (+ #streamername)."""
     P = profile.P
     name = streamer or "the creator"
     tag = re.sub(r"\W", "", (streamer or "").lower())
@@ -224,7 +224,7 @@ def description(streamer, source_url):
 
 
 def suggest_meta(words, peak_rel, streamer, source_url):
-    """Naslov bez AI-ja: najbolji citat oko vrhunca."""
+    """Title without AI: the best quote around the peak."""
     quote = clean(hook_quote(words, peak_rel, max_words=8, max_len=45))
     name = streamer or "Streamer"
     suffix = (" " + profile.P["title_suffix"]) if profile.P["title_suffix"] else ""
@@ -238,8 +238,8 @@ LEAD_AFTER = 22.0  # up to this many s of reaction after the peak
 
 
 def smart_window(words, peak, min_len=30.0, max_len=40.0):
-    """words: (start, end, text) u apsolutnim sekundama. Vraća (start, end) clipa:
-    počinje s početkom rečenice/razgovora prije vrhunca, završava kad reakcija utihne (payoff)."""
+    """words: (start, end, text) in absolute seconds. Returns the clip's (start, end):
+    starts at the beginning of the sentence/conversation before the peak, ends when the reaction dies down (payoff)."""
     if len(words) < 3:
         return None
     # end: first pause ≥1.2 s in speech after the peak (+2 s), with a little "air"
@@ -278,7 +278,7 @@ AI_PRICE = (4.0, 20.0)  # $ per million tokens (input, output) for claude-opus-5
 
 
 def set_ai_budget(dollars):
-    """Najviše toliko $ AI troška po pokretanju programa; poslije toga hookovi idu bez AI-ja."""
+    """At most this many $ of AI cost per program run; after that hooks are made without AI."""
     _ai["budget"] = dollars
 def ai_schema():
     props = {"hook": {"type": "string"}, "title": {"type": "string"}, "spoiler": {"type": "boolean"},
@@ -289,7 +289,7 @@ def ai_schema():
 
 
 def ai_system():
-    """System prompt sastavljen iz profila (niša, primjeri naslova, što je klikabilno)."""
+    """System prompt built from the profile (niche, title examples, what is clickable)."""
     P = profile.P
     who = f"{P['content']} {P['subject']}".strip()
     suffix = f", ends with {P['title_suffix']}" if P["title_suffix"] else ""
@@ -319,7 +319,7 @@ def ai_system():
 
 
 def ai_meta(streamer, words, peak_rel):
-    """Claude napiše hook + naslov i označi spoiler/dosadno. Vraća dict ili None (nema ključa / greška)."""
+    """Claude writes the hook + title and flags spoiler/boring. Returns a dict or None (no key / error)."""
     if _ai["off"] or not words:
         return None
     if _ai["budget"] is not None and _ai["spent"] >= _ai["budget"]:
@@ -392,7 +392,7 @@ _enc = []
 
 
 def video_codec():
-    """NVIDIA grafička (NVENC) ako radi – rasterećuje procesor kad se snima više streamera; inače x264."""
+    """NVIDIA GPU (NVENC) if it works – takes load off the CPU when recording several streamers; otherwise x264."""
     if not _enc:
         r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
                             "color=s=256x256:d=0.2", "-c:v", "h264_nvenc", "-f", "null", "-"],
@@ -408,12 +408,12 @@ TTS_PY = (os.path.join(HERE, "tts_env", "Scripts", "python.exe") if os.name == "
 
 
 def voice_line(text, out):
-    """Tvoj klonirani glas izgovori tekst (glas.py u tts_env). Vraća putanju ili None."""
-    if not (text and os.path.exists(TTS_PY) and os.path.exists(os.path.join(HERE, "glas", "ref.wav"))):
+    """Your cloned voice speaks the text (voice.py in tts_env). Returns the path or None."""
+    if not (text and os.path.exists(TTS_PY) and os.path.exists(os.path.join(HERE, "voice", "ref.wav"))):
         return None
     env = dict(os.environ, PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_SYMLINKS_WARNING="1")
     try:
-        subprocess.run([TTS_PY, os.path.join(HERE, "glas.py"), text, out], cwd=HERE, env=env,
+        subprocess.run([TTS_PY, os.path.join(HERE, "voice.py"), text, out], cwd=HERE, env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=400)
     except Exception:
         return None
@@ -424,7 +424,7 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
               banner=None, captions=True, whisper_model="small", zoom=True, progress=True,
               smart=True, ai=False, score=None, source_url=None, credit=None, extra=None,
               voice_hook=False):
-    """Vraća naslov, ili None ako je AI ocijenio clip kao dosadan (tad se ne renderira)."""
+    """Returns the title, or None if the AI rated the clip as boring (then it is not rendered)."""
     out_dir, out_name = os.path.split(os.path.abspath(out_path))
     stem = os.path.splitext(out_name)[0]
     vf, W, H, bottom = base_filter(mode)

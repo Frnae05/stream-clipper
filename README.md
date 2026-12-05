@@ -33,7 +33,7 @@ python clipper.py vod.mkv --dry-run      # only list the moments it found
 | `anthropic` + `ANTHROPIC_API_KEY` | `--ai`: hook, title, topic score 1-10, spoiler / boring / off-topic flags (~$0.005 per clip, capped with `--ai-budget`) |
 | `streamlink` | `live.py --record`: records Twitch / YouTube / Kick directly, no ads |
 | `yt-dlp` | pass a URL instead of a file |
-| F5-TTS (`requirements-voice.txt`, separate venv) | your cloned voice reads the hook (`dodaj_glas.py`, `glas.py`) |
+| F5-TTS (`requirements-voice.txt`, separate venv) | your cloned voice reads the hook (`add_voice.py`, `voice.py`) |
 
 Without any of them it still works: audio-based moment detection, cutting and the vertical edit.
 
@@ -54,7 +54,7 @@ Records 10-minute segments, logs Twitch chat, and every segment produces up to `
 | `compile.py clips/ --top 5 --voice intro.m4a` | "TOP 5" vertical compilation, countdown numbers, your voice intro |
 | `longform.py --hours 12 --count 12` | 16:9 long video from the best live moments + chapters + thumbnail |
 | `upload_prep.py upload/ clip.mp4` | re-encodes under ~9.5 MB (for upload tools with size limits) |
-| `dodaj_glas.py clip.mp4` | adds your cloned-voice hook to an existing clip |
+| `add_voice.py clip.mp4` | adds your cloned-voice hook to an existing clip |
 | `chat_logger.py` / `recorder.html` | standalone Twitch chat logger / record a browser tab |
 
 ## Profiles
@@ -108,6 +108,6 @@ ffmpeg. CI runs them on Linux and Windows.
 
 * Clip responsibly: credit creators (done automatically), respect platform rules and creators' clipping policies.
   Real editing, commentary and your own voice are what make a channel more than a reupload.
-* `glas/` (your voice samples) is in `.gitignore` – never commit it.
+* `voice/` (your voice samples) is in `.gitignore` – never commit it.
 * Croatian readme: [README.hr.md](README.hr.md).
 * License: MIT (see [LICENSE](LICENSE)).

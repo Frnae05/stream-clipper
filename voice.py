@@ -1,15 +1,15 @@
 """Text -> your own cloned voice (F5-TTS, local, free).
 
-  tts_env\\Scripts\\python glas.py "Text to speak" glas\\intro.wav
-  tts_env\\Scripts\\python glas.py --file text.txt glas\\long_intro.wav
+  tts_env\\Scripts\\python voice.py "Text to speak" voice\\intro.wav
+  tts_env\\Scripts\\python voice.py --file text.txt voice\\long_intro.wav
 
-Reference: glas\\ref.wav + glas\\ref.txt (~10 s of you reading, and what you read).
+Reference: voice\\ref.wav + voice\\ref.txt (~10 s of you reading, and what you read).
 """
 import argparse, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REF_WAV = os.path.join(HERE, "glas", "ref.wav")
-REF_TXT = os.path.join(HERE, "glas", "ref.txt")
+REF_WAV = os.path.join(HERE, "voice", "ref.wav")
+REF_TXT = os.path.join(HERE, "voice", "ref.txt")
 
 
 def _patch_torchaudio():
@@ -36,7 +36,7 @@ CLEANUP = [(r"#\w+", ""), (r"[^\w\s.,!?'\-:;]", "")]
 
 
 def normalize(text):
-    """Izgovor imena iz profila (pronunciations), pa čišćenje."""
+    """Name pronunciations from the profile (pronunciations), then cleanup."""
     import re
     import clip_profile
     for pat, rep in list(clip_profile.P["pronunciations"].items()) + CLEANUP:
@@ -45,7 +45,7 @@ def normalize(text):
 
 
 def _gpu_lock(timeout=300):
-    """Samo jedan proces na grafičkoj odjednom (3 snimača mogu tražiti glas istovremeno)."""
+    """Only one process on the GPU at a time (3 recorders may ask for the voice at once)."""
     import time
     path = os.path.join(tempfile.gettempdir(), "clipper_tts.lock")
     t0 = time.time()
