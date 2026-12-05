@@ -470,8 +470,9 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
         P = peak_rel
         z = f"1+0.15*clip((it-{P - 0.3:.2f})/0.25,0,1)*clip(({P + 3:.2f}-it)/0.3,0,1)"
         chain += f",zoompan=z='{z}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={W}x{H}:fps=30"
-    if progress:
-        chain += f",drawbox=x=0:y=ih-16:w='iw*t/{length:.2f}':h=16:color=0xFF2D55@0.95:t=fill"
+    if progress:  # traka napretka: crvena pruga klizi s lijeva (drawbox s w=iw*t/L novi ffmpeg odbija jer je w=0 na t=0)
+        chain += (f"[pre];color=c=0xFF2D55:s={W}x16:r=30[pb];"
+                  f"[pre][pb]overlay=x='-w+w*t/{length:.2f}':y=main_h-16:shortest=1")
 
     # .ass ide u kratku temp mapu: subtitles filter ne voli "C:" u putanji, a duboke mape
     # mogu prijeći Windowsov limit od 260 znakova
