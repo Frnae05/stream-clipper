@@ -507,13 +507,15 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
                 amap, voiced = ["-map", "[a]"], True
 
     try:
-        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-                        "-ss", f"{start:.2f}", "-i", os.path.abspath(src), *hook_in, "-t", f"{length:.2f}",
-                        "-filter_complex", chain, "-map", "[v]", *amap,
-                        *video_codec(), "-pix_fmt", "yuv420p",
-                        "-r", "30", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
-                        os.path.join(out_dir, out_name)],
-                       check=True, cwd=tmp)  # cwd → subtitles filter vidi samo "subs.ass"
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                            "-ss", f"{start:.2f}", "-i", os.path.abspath(src), *hook_in, "-t", f"{length:.2f}",
+                            "-filter_complex", chain, "-map", "[v]", *amap,
+                            *video_codec(), "-pix_fmt", "yuv420p",
+                            "-r", "30", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+                            os.path.join(out_dir, out_name)],
+                           cwd=tmp, capture_output=True, text=True, errors="replace")  # cwd → subtitles vidi samo "subs.ass"
+        if r.returncode != 0:
+            raise RuntimeError(f"ffmpeg nije uspio renderirati {out_name}:\n{r.stderr.strip()[-1500:]}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
