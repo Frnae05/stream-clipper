@@ -1,95 +1,143 @@
-# GTA VI Stream Clipper
+# Auto Clipper
 
-> **Najbrže:** dvoklik na `START_GTA6.bat` (snima Kaija, Speeda i Ludwiga), navečer dvoklik na `NAPRAVI_TOP5.bat`. Prvo pročitaj `JUTRO_PROCITAJ.md`.
-> AI trošak je ograničen na $0.75 po prozoru (`--ai-budget`).
+Od dugih streamova, VOD-ova i podcasta automatski radi gotove **Shorts / TikTok / Reels** clipove,
+čak i **dok stream još traje**.
 
-Snima streamove → sam pronađe najbolje trenutke → napravi montirane vertikalne Shorts/TikTok/Reels clipove (1080×1920) **dok stream još traje** → spaja najbolje u „Top 5" compilation s tvojim glasom.
+Sam pronađe trenutke vrijedne clipanja (skokovi zvuka i hype u chatu), reže ih tako da vrhunac dođe rano
+i montira ih: vertikalno 9:16 s mutnom pozadinom, titlovi riječ po riječ, hook traka, zoom u vrhuncu,
+traka napretka i credit. Po želji AI napiše hook i naslov, a tvoj klonirani glas izgovori hook.
 
-## Instalacija (jednom)
+Nastao je za jednu nišu (streameri koji igraju GTA VI), a sad je općenit: sve što je vezano uz nišu
+nalazi se u **profilu** (`profiles/*.json`).
+
 ```
-pip install faster-whisper streamlink
-pip install anthropic          # samo ako želiš AI hookove/naslove (--ai)
+stream / VOD / podcast ──► trenuci (zvuk + chat) ──► filter (alerti, nema reakcije, crni ekran)
+        ──► pametno rezanje (vrhunac u prvih ~12 s) ──► montaža (titlovi, hook, zoom) ──► .mp4 + naslov/opis
 ```
-ffmpeg i Python već imaš.
 
-## Koga snimati (lansiranje 18./19. 11.)
-| Streamer | Platforma | Kad | Napomena |
-|---|---|---|---|
-| Kai Cenat | Twitch + YouTube | 18. 11. 20:00 ET (19. 11. 02:00 kod nas) | cijela igra do 100 %, maraton |
-| IShowSpeed | YouTube | 18. 11. 21:00 ET (03:00 kod nas) | ~10 h dnevno |
-| Ludwig | Twitch | lansiranje | non-stop maraton, opušten tempo |
-| CORE (Lacy, Jasontheween, Marlon, Stable Ronaldo…) + Clix | Twitch/Kick | od 19. 11. | grupni maraton iz Miamija – puno kaosa = puno clipova |
-| DDG | Kick | lansiranje | prvi maraton na Kicku |
-| Michou | Twitch (FR) | 18. 11. 12:00 | francuska publika – manja konkurencija |
-| YouTube 24h event (Caylus, Jelly, Zhong & Kat, Rivers, Jake Baldino, Cinna) | YouTube | od 19. 11. 06:00 kod nas | službeni event |
-| xQc | Twitch | nije potvrđeno | provjeri na dan |
+## Brzi početak
 
-Rasporedi se mijenjaju – provjeri X/Twitch svakog streamera na dan. **Prvo provjeri pravila clipanja** svakog streamera (neki ih eksplicitno dopuštaju ili imaju plaćene clipping programe).
+Treba **Python 3.9+** i **ffmpeg** (s `ffprobe`) u PATH-u.
 
-## LIVE način – preporučeno (izravno snimanje)
-Jedan terminal po streameru, može se pokrenuti **prije** nego stream krene (čeka ga):
+```bash
+pip install -r requirements.txt          # sve je opcionalno, vidi tablicu
+python clipper.py moj_stream.mp4         # → clips/ s .mp4 + .txt (naslov, opis) + .json
+python clipper.py https://www.youtube.com/watch?v=...  --streamer "Ime kanala"
+python clipper.py vod.mkv --profile podcast --mode crop --count 5
+python clipper.py vod.mkv --dry-run      # samo ispiše pronađene trenutke
 ```
-python live.py kaicenat --dir D:\gta\kai --record --streamer "Kai Cenat"
-python live.py ludwig --dir D:\gta\ludwig --record --streamer Ludwig
-python live.py speed --dir D:\gta\speed --record --streamer IShowSpeed --url https://www.youtube.com/@IShowSpeed/live
-python live.py ddg --dir D:\gta\ddg --record --streamer DDG --url https://kick.com/ddg
-```
-- Twitch: snima i chat (najbolji signal). YouTube/Kick: samo zvuk.
-- Clipovi stižu u `<dir>\clips\` ~10 min nakon trenutka. Uz svaki: `.txt` (naslov + opis s creditom) i `.json`.
-- Ctrl+C za kraj. 1080p = ~3 GB/h po streameru → `--delete-segments` štedi disk.
-- 3+ streamera odjednom zna opteretiti laptop (Whisper + render). Ako kasni: `--whisper-model base` ili `--quality 720p60`.
 
-Stari način preko `recorder.html` (snima tab u Chromeu) i dalje radi – bez `--record`.
+| Opcionalni paket | Što dobiješ |
+|---|---|
+| `faster-whisper` | titlovi, pametno rezanje po rečenicama, filteri (alerti za donacije, „streamer ne reagira") |
+| `anthropic` + `ANTHROPIC_API_KEY` | `--ai`: hook, naslov, ocjena teme 1–10, oznake spoiler / dosadno / nije na temi (~0,5 centa po clipu, ograničeno s `--ai-budget`) |
+| `streamlink` | `live.py --record`: izravno snima Twitch / YouTube / Kick, bez reklama |
+| `yt-dlp` | umjesto datoteke možeš dati link |
+| F5-TTS (`requirements-voice.txt`, zasebni venv) | tvoj klonirani glas čita hook (`dodaj_glas.py`, `glas.py`) |
 
-## Compilation s tvojim glasom (važno za monetizaciju)
-Snimi 5–10 s na mobitel („Ovo su 5 najluđih reakcija na GTA 6 danas, broj 1 je nevjerojatan"):
-```
-python compile.py D:\gta\kai\clips D:\gta\ludwig\clips D:\gta\speed\clips --top 5 --voice intro.m4a --out top5_dan1.mp4
-```
-Uzme najbolje clipove svih streamera (bez spoilera), svaki skrati na 12 s oko vrhunca (`--max-each`), složi #5 → #1 s velikim brojevima i imenom streamera, tvoj glas kao uvod. Top 5 ≈ 1 min.
+I bez ijednog od njih radi: detekcija trenutaka po zvuku, rezanje i vertikalna montaža.
 
-Pojedinačni clipovi: 12–30 s (pametno rezanje).
-
-## Što montaža radi
-- **Pametno rezanje:** clip počinje s početkom misli prije akcije i završava na reakciji („payoff"). Mrtvo vrijeme se izbacuje, clipovi su 12–40 s.
-- **Hook na vrhu cijeli clip:** s `--ai` Claude napiše opisni hook („1V1 CLUTCH TO WIN THE ROUND"). Bez toga ide najjača rečenica streamera.
-- Titlovi riječ po riječ, zoom u vrhuncu, progress bar, credit (`twitch.tv/…`, `youtube.com/@…`, `kick.com/…`).
-- **Filter:** preskače zahvale za sub/donaciju i trenutke bez reakcije streamera. S `--ai` preskače i reklame i dosadne dijelove.
-- **Spoileri (`--ai`):** datoteka dobije prefiks `SPOILER_`. Prvih dana ih ne objavljuj ili ih jasno označi; Rockstar agresivno skida spoilere priče.
-
-### AI hookovi (`--ai`), opcionalno ali najviše pomaže pregledima
+### AI ključ (`--ai`)
 1. `pip install anthropic`
-2. Napravi API ključ na console.anthropic.com i postavi ga: `setx ANTHROPIC_API_KEY "tvoj-ključ"` (pa otvori novi terminal)
-3. Dodaj `--ai`. Koristi Claude Opus 5.5 i stoji ~1–2 centa po clipu.
+2. Napravi API ključ na console.anthropic.com i postavi ga: `setx ANTHROPIC_API_KEY "tvoj-ključ"`, pa otvori novi terminal.
+3. Dodaj `--ai`. Trošak po pokretanju ograničava `--ai-budget` (default $0.75).
+
+## Live: clipovi dok stream traje
+
+```bash
+python live.py kaicenat --dir snimke/kai --record --ai --streamer "Kai Cenat"
+python live.py speed --dir snimke/speed --record --url https://www.youtube.com/@IShowSpeed/live
+```
+
+Snima segmente od 10 minuta i bilježi Twitch chat. Iz svakog segmenta dobiješ do `--per-segment` gotovih
+clipova u `<dir>/clips`. Ako stream nije uživo, čeka ga. Računalo ne ide u sleep, a po mapi radi samo jedan proces.
+
+Na Windowsu su tu gotove skripte za GTA VI postav: `START_GTA6.bat`, `NAPRAVI_TOP5.bat`, `NAPRAVI_DUGI_VIDEO.bat`
+i `NAPRAVI_GLAS.bat`. Same postavljaju profil `gta6`. Za drugu nišu kopiraj skriptu i promijeni
+`CLIPPER_PROFILE` i imena streamera.
+
+## Ostali alati
+
+| Skripta | Što radi |
+|---|---|
+| `compile.py clips/ --top 5 --voice uvod.m4a` | vertikalni „TOP 5" s odbrojavanjem i tvojim glasom na početku |
+| `longform.py --hours 12 --count 12` | dugi 16:9 video od najboljih live trenutaka + poglavlja + thumbnail |
+| `upload_prep.py upload/ clip.mp4` | ponovno kodira ispod ~9,5 MB (za alate za upload s ograničenjem veličine) |
+| `dodaj_glas.py clip.mp4` | dodaje hook tvojim kloniranim glasom na gotov clip |
+| `chat_logger.py` / `recorder.html` | zasebno bilježenje Twitch chata / snimanje taba u pregledniku |
+
+## Profili
+
+Profil je mala JSON datoteka. Postavljaš samo ključeve koje želiš promijeniti, a ostali dolaze iz
+zadanih vrijednosti u `clip_profile.py`.
+
+```json
+{
+  "name": "Clipovi kuhanja",
+  "content": "livestreams of a chef",
+  "subject": "cooking live",
+  "title_suffix": "#cooking",
+  "hashtags": ["#cooking", "#food", "#shorts"],
+  "title_examples": ["Chef nearly burns the kitchen down 😭"],
+  "topic_guide": "HIGH (8-10): disasters, plating reveals, taste-test reactions. LOW (1-3): waiting, shopping lists.",
+  "on_topic": "cooking",
+  "disclaimer": "Fan channel."
+}
+```
+
+Biraš ga s `--profile kuhanje` (datoteka u `profiles/`), `--profile putanja/do/datoteke.json` ili varijablom
+`CLIPPER_PROFILE`. Uz program dolaze `default`, `gta6` i `podcast`. Tipfeler u imenu ključa javlja grešku,
+ne ignorira se potiho.
+
+Glavna polja:
+- `content` / `subject`: što AI treba znati o clipovima
+- `title_suffix`, `hashtags`, `credit`, `disclaimer`: pakiranje za upload
+- `title_examples`: primjeri dobrih naslova za AI
+- `topic_guide`: što je u toj niši klikabilno
+- `on_topic`: AI preskače clipove koji nisu o tome
+- `pronunciations`: ispravke izgovora za klonirani glas
+- `compilation_title`, `longform_*`: tekstovi za Top N i dugi video
+
+AI hookovi i naslovi pišu se na jeziku iz polja `language` (zadano engleski).
+
+## Što čini clipove uspješnima (naučeno iz prave analitike)
+
+* **Vrhunac rano.** Clipovi s vrhuncem na 20.–26. sekundi od 30 izgubili su ~70 % gledatelja koji su
+  prešli dalje. Pametno rezanje sad kreće najviše 12 s prije vrhunca (`LEAD_MAX` u `editor.py`), a ostatak je reakcija.
+* **Konkretna tema u naslovu** („got BRICKED after Lucia changed her outfit") bolja je od „can't believe this
+  moment". AI svakom clipu daje ocjenu `topic`, pa objavljuješ najjače.
+* **Nije svaki glasan trenutak dobar trenutak:** alerti za sub/donacije, BRB/loading ekrani i glazba bez reakcije
+  se preskaču. Psovke se maskiraju u naslovu i hooku (titlovi ostaju doslovni).
+* **Autorska prava:** radio ili glazba iz igre okidaju Content ID. Uploadaj kao privatno, pričekaj da provjere
+  završe, pa tek onda zakaži objavu.
 
 ## Prije uploada (checklista)
-- [ ] Pogledaj clip – AI/algoritam ne razumije kontekst
-- [ ] **Svira li radio iz igre?** Pjesme su licencirane → Content ID claim. Preskoči ili izreži.
-- [ ] Spoiler? Ne u hooku ni u thumbnailu
-- [ ] Credit u opisu (već je u `.txt`)
-- [ ] Isti 9:16 MP4 ide na Shorts, TikTok i Reels (Reels/TikTok: drži ispod 60 s za najbolji doseg)
-
-## Opcije
-| Opcija | Što radi |
-|---|---|
-| `--record` / `--url` / `--quality` | izravno snimanje (live.py) |
-| `--ai` | Claude hook + naslov + spoiler/dosadno |
-| `--per-segment 3` | više clipova po segmentu (live, default 2) |
-| `--count 20` | više clipova (clipper.py, default 10) |
-| `--threshold 2.5` | strože (manje, bolji clipovi); `1.0` = više kandidata |
-| `--min-words 6` | streamer mora više pričati oko vrhunca (default 4) |
-| `--fixed-length` + `--length 35` | bez pametnog rezanja |
-| `--mode crop` | full-screen sredina umjesto mutne pozadine |
-| `--banner "TEKST"` | vlastiti hook za sve clipove |
-| `--whisper-model base` | brže, lošiji titlovi |
-| `--no-filter` / `--no-captions` / `--no-zoom` / `--raw` | isključi dijelove |
-| `--delete-segments` | live: briše obrađene segmente |
-| `--chat-delay 8` | ako clipovi počinju prekasno/prerano |
-
-## Kako odlučuje što je zanimljivo
-- **Zvuk:** nagli skok glasnoće iznad uobičajene razine (vika, smijeh, eksplozije).
-- **Chat:** koliko je puta aktivniji nego inače, uključujući KEKW, LUL, OMEGALUL, CLIP i ???. Gleda najjaču reakciju u ~10 s nakon trenutka.
-- **Provjera:** Whisper posluša vrhunac i preskače alerte/zahvale i trenutke bez reakcije.
+- [ ] Pogledaj clip: algoritam i AI ne razumiju kontekst
+- [ ] Svira li glazba ili radio? Ako da, očekuj Content ID claim
+- [ ] Spoiler? (`SPOILER_` u imenu datoteke) Ne u hooku ni u thumbnailu
+- [ ] Credit u opisu (već je u `.txt` uz clip)
+- [ ] Isti 9:16 MP4 ide na Shorts, TikTok i Reels
 
 ## Iskreno o „reused content"
-To nije kazna, nego razlog da te YouTube ne primi u monetizaciju. O tome odlučuje čovjek koji gleda cijeli kanal. Sami auto-clipovi (čak i s titlovima) često nisu dovoljni. Što pomaže: **compilationi s tvojim glasom**, rangiranje i usporedbe („kako su Kai, Speed i Ludwig reagirali na isti trenutak"), vlastiti naslovi. Trikovi poput zrcaljenja slike ne pomažu, a skrivanje od Content ID-a krši YouTubeova pravila.
+To nije kazna, nego razlog da te YouTube ne primi u monetizaciju, a odlučuje čovjek koji gleda cijeli kanal.
+Sami auto-clipovi (čak i s titlovima) često nisu dovoljni. Pomažu **compilationi s tvojim glasom**, rangiranje
+i usporedbe te vlastiti naslovi. Trikovi poput zrcaljenja slike ne pomažu, a skrivanje od Content ID-a krši
+YouTubeova pravila.
+
+## Testovi
+
+```bash
+pip install pytest
+python -m pytest -q
+```
+
+Unit testovi pokrivaju detekciju trenutaka, ocjenu chata, pametno rezanje, titlove, filtere, profile,
+AI pakiranje (s lažnim klijentom, bez troška) i rukovanje live segmentima. End-to-end test s ffmpegom renderira
+clipove i compilation iz sintetičkog streama. CI ih pokreće na Linuxu i Windowsu.
+
+## Napomene
+
+* Clipaj odgovorno: navedi autore (program to radi sam), poštuj pravila platformi i pravila clipanja svakog
+  streamera (neki ih izričito dopuštaju ili imaju plaćene clipping programe).
+* Mapa `glas/` (tvoje glasovne snimke) je u `.gitignore`. Nikad je ne commitaj.
+* Licenca: MIT (vidi [LICENSE](LICENSE)). English: [README.md](README.md).
