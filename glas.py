@@ -1,9 +1,9 @@
-"""Tekst -> tvoj glas (F5-TTS, lokalno, besplatno).
+"""Text -> your own cloned voice (F5-TTS, local, free).
 
-  tts_env\\Scripts\\python glas.py "Tekst koji treba izgovoriti" glas\\intro.wav
-  tts_env\\Scripts\\python glas.py --file tekst.txt glas\\dugi_intro.wav
+  tts_env\\Scripts\\python glas.py "Text to speak" glas\\intro.wav
+  tts_env\\Scripts\\python glas.py --file text.txt glas\\long_intro.wav
 
-Referenca: glas\\ref.wav + glas\\ref.txt (9 s tvog čitanja).
+Reference: glas\\ref.wav + glas\\ref.txt (~10 s of you reading, and what you read).
 """
 import argparse, os, subprocess, sys, tempfile
 
@@ -99,12 +99,12 @@ if __name__ == "__main__":
     ap.add_argument("--file")
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--profile", help="profil za izgovor imena (default $CLIPPER_PROFILE)")
+    ap.add_argument("--profile", help="profile with name pronunciations (default $CLIPPER_PROFILE)")
     a = ap.parse_args()
     if a.profile:
         import clip_profile
         clip_profile.load(a.profile)
     text = open(a.file, encoding="utf-8-sig").read() if a.file else a.text
     if not text:
-        sys.exit("Nema teksta.")
+        sys.exit("No text.")
     print(speak(text.strip(), a.out, a.speed, a.seed))

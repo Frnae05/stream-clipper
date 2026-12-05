@@ -1,17 +1,16 @@
 """
-LIVE clipper – radi montirane Shorts clipove DOK STREAM JOŠ TRAJE.
+LIVE clipper – makes edited Shorts WHILE THE STREAM IS STILL RUNNING.
 
-Najlakše (izravno snimanje, čeka da stream krene):
-    python live.py kaicenat --dir D:\\gta\\kai --record --streamer "Kai Cenat"
-    python live.py speed --dir D:\\gta\\speed --record --url https://www.youtube.com/@IShowSpeed/live
+Easiest (direct recording, waits for the stream to start):
+    python live.py kaicenat --dir recordings/kai --record --streamer "Kai Cenat"
+    python live.py speed --dir recordings/speed --record --url https://www.youtube.com/@IShowSpeed/live
 
-Ili preko recorder.html (snima Chrome tab): način "LIVE – segmenti u mapu", ista mapa,
-pa   python live.py xqc --dir D:\\gta\\xqc --streamer xQc
+Or via recorder.html (records a Chrome tab): mode "LIVE – segments to a folder", same folder,
+then   python live.py xqc --dir recordings/xqc --streamer xQc
 
-Svakih ~10 min (kad se zatvori segment) dobiješ nove clipove u <dir>\\clips
-
-live.py sam snima Twitch chat (ne treba posebno pokretati chat_logger.py).
-Zaustavi s Ctrl+C (može i nakon streama – prvo pričeka da obradi zadnji segment).
+Every ~10 min (when a segment closes) new clips appear in <dir>/clips.
+live.py logs Twitch chat itself (no need to run chat_logger.py).
+Stop with Ctrl+C (also after the stream – it first finishes the last segment).
 """
 import argparse
 import json
@@ -119,14 +118,14 @@ def record_loop(url, quality, seg_len, out_dir, stop):
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         sl.stdout.close()
         _procs[:] = [sl, ff]
-        print(f"[rec] čekam/snimam {url} …")
+        print(f"[rec] waiting for / recording {url} …")
         while ff.poll() is None and not stop.is_set():
             time.sleep(1)
         for p in (sl, ff):
             if p.poll() is None:
                 p.terminate()
         if not stop.is_set():
-            print("[rec] stream je stao – pokušavam ponovno za 30 s")
+            print("[rec] stream stopped – retrying in 30 s")
             stop.wait(30)
 
 
@@ -144,36 +143,36 @@ def concat(a, b, out):
 def main():
     clipper.safe_console()
     ap = argparse.ArgumentParser(description="LIVE auto-clipper")
-    ap.add_argument("channel", help="Twitch kanal (npr. xqc) ili bilo koje ime ako snimaš s --url")
-    ap.add_argument("--dir", required=True, help="mapa u koju recorder.html sprema segmente")
-    ap.add_argument("--out", help="mapa za clipove (default <dir>/clips)")
-    ap.add_argument("--per-segment", type=int, default=2, help="max clipova po segmentu (default 2)")
+    ap.add_argument("channel", help="Twitch channel (e.g. xqc), or any name when recording with --url")
+    ap.add_argument("--dir", required=True, help="folder with the segments (written by --record or recorder.html)")
+    ap.add_argument("--out", help="clips folder (default <dir>/clips)")
+    ap.add_argument("--per-segment", type=int, default=2, help="max clips per segment (default 2)")
     ap.add_argument("--length", type=float, default=35)
-    ap.add_argument("--before", type=float, default=0.3, help="udio clipa prije vrhunca bez pametnog rezanja")
+    ap.add_argument("--before", type=float, default=0.3, help="share of the clip before the peak without smart cutting")
     ap.add_argument("--min-gap", type=int, default=90)
-    ap.add_argument("--threshold", type=float, default=2.0, help="min score (default 2.0; niže = više clipova)")
+    ap.add_argument("--threshold", type=float, default=2.0, help="min score (default 2.0; lower = more clips)")
     ap.add_argument("--chat-delay", type=float, default=6)
     ap.add_argument("--chat-weight", type=float, default=1.5)
-    ap.add_argument("--no-chat", action="store_true", help="ne snimaj chat")
-    ap.add_argument("--delete-segments", action="store_true", help="briši stare segmente nakon obrade (štedi disk)")
+    ap.add_argument("--no-chat", action="store_true", help="do not log chat")
+    ap.add_argument("--delete-segments", action="store_true", help="delete segments after processing (saves disk space)")
     ap.add_argument("--mode", choices=["blur", "crop", "horizontal"], default="blur")
     ap.add_argument("--record", action="store_true",
-                    help="snimaj stream izravno (bez recorder.html i bez reklama); čeka da stream krene")
-    ap.add_argument("--url", help="izvor za --record ako nije Twitch, npr. https://www.youtube.com/@IShowSpeed/live "
-                                  "ili https://kick.com/ddg (default twitch.tv/<channel>)")
-    ap.add_argument("--quality", default="1080p60,1080p,720p60,720p,best", help="kvaliteta za --record")
-    ap.add_argument("--segment", type=int, default=600, help="duljina segmenta u s za --record (default 600)")
+                    help="record the stream directly (no recorder.html, no ads); waits for the stream to start")
+    ap.add_argument("--url", help="source for --record if not Twitch, e.g. https://www.youtube.com/@IShowSpeed/live "
+                                  "or https://kick.com/ddg (default twitch.tv/<channel>)")
+    ap.add_argument("--quality", default="1080p60,1080p,720p60,720p,best", help="quality for --record")
+    ap.add_argument("--segment", type=int, default=600, help="segment length in s for --record (default 600)")
     clipper.add_edit_args(ap)
     a = ap.parse_args()
     clipper.apply_edit_args(a)
     a.streamer = a.streamer or a.channel
     if a.url and "twitch.tv" not in a.url and not a.no_chat:
-        print("[live] chat se snima samo za Twitch – za ovaj izvor koristim samo zvuk")
+        print("[live] chat is only logged for Twitch – using audio only for this source")
         a.no_chat = True
 
     os.makedirs(a.dir, exist_ok=True)
     if not take_lock(a.dir):
-        print(f"[live] {a.channel} se već snima/obrađuje u drugom prozoru – ovaj se gasi.")
+        print(f"[live] {a.channel} is already being recorded/processed in another window – exiting.")
         return
     keep_awake()
     out_dir = a.out or os.path.join(a.dir, "clips")
@@ -194,7 +193,7 @@ def main():
     if not a.no_captions:
         editor._whisper(a.whisper_model)  # učitaj odmah, ne usred prvog clipa
 
-    print(f"[live] čekam segmente u {a.dir}  (Ctrl+C za kraj)")
+    print(f"[live] waiting for segments in {a.dir}  (Ctrl+C to stop)")
     sizes, cache, prev = {}, {}, None
     length = min(a.length, 60)
     try:
@@ -208,16 +207,16 @@ def main():
                     continue
                 if not ready(path, sizes, newer_exists=k + 1 < len(segs)):
                     break  # obrađujemo redom
-                print(f"\n[live] obrađujem {name} ({datetime.fromtimestamp(epoch):%H:%M:%S})")
+                print(f"\n[live] processing {name} ({datetime.fromtimestamp(epoch):%H:%M:%S})")
                 ok = True
                 try:
                     process(a, epoch, path, prev, cache, state, chat_path, out_dir, length)
                 except subprocess.CalledProcessError:
                     ok = False
-                    print(f"   ! {name} je oštećen (ffmpeg ga ne može pročitati) – preskačem i nastavljam")
+                    print(f"   ! {name} is corrupt (ffmpeg cannot read it) – skipping and continuing")
                 except Exception as e:  # ništa ne smije ugasiti cijeli live
                     ok = False
-                    print(f"   ! greška u {name}: {e} – preskačem i nastavljam")
+                    print(f"   ! error in {name}: {e} – skipping and continuing")
                 state["done"].append(name)
                 if not ok:
                     state.setdefault("bad", []).append(name)
@@ -254,7 +253,7 @@ def main():
                     os.remove(os.path.join(a.dir, p))
                 except OSError:
                     pass
-        print(f"\n[live] kraj. Clipovi su u {out_dir}")
+        print(f"\n[live] stopped. Clips are in {out_dir}")
 
 
 def segment_data(path, cache):
@@ -280,7 +279,7 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
     levels = prev_lv + cur_lv
     n = len(levels)
     if len(cur_lv) < 5:
-        print("   segment prekratak, preskačem")
+        print("   segment too short, skipping")
         return
 
     # kontekst = prošli + ovaj segment, ali biramo samo vrhunce u OVOM segmentu
@@ -305,7 +304,7 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
     shifted = clipper.filter_moments(a, cur_fixed, [i - offset for i in cands], a.per_segment)
     chosen = [i + offset for i in shifted]
     if not chosen:
-        print("   nema dovoljno jakih trenutaka u ovom segmentu")
+        print("   no strong enough moments in this segment")
         return
 
     for i in sorted(chosen):
@@ -327,7 +326,7 @@ def process(a, epoch, path, prev, cache, state, chat_path, out_dir, length):
                                  source_url=a.source_url or a.url or f"https://twitch.tv/{a.channel.lower()}",
                                  voice_hook=not a.no_voice)
         if title:
-            print(f"     naslov: {title}")
+            print(f"     title: {title}")
         state["peaks"].append(pe)
     try:
         os.remove(os.path.join(a.dir, "_window.mkv"))

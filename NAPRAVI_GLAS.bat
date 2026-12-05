@@ -2,9 +2,9 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 set PYTHONIOENCODING=utf-8
-rem Upisi engleski tekst u glas\tekst.txt, spremi i pokreni ovo.
-rem Rezultat: glas\novi_glas.wav (tvoj glas). Za Top 5 preimenuj u intro.wav, za dugi video u dugi_intro.wav.
-if not exist glas\tekst.txt (echo Napravi glas\tekst.txt s tekstom & pause & exit /b)
+rem Write the (English) text into glas\tekst.txt, save it and run this.
+rem Result: glas\novi_glas.wav (your voice). For Top 5 rename it to intro.wav, for the long video to dugi_intro.wav.
+if not exist glas\tekst.txt (echo Create glas\tekst.txt with the text first & pause & exit /b)
 tts_env\Scripts\python glas.py --file glas\tekst.txt glas\novi_glas.wav
-echo Gotovo: glas\novi_glas.wav
+echo Done: glas\novi_glas.wav
 pause

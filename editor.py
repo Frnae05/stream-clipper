@@ -1,15 +1,15 @@
 """
-Editor: od sirovog isječka radi montirani Short.
+Editor: turns a raw cut into an edited Short.
 
-Što dodaje (stvarni doprinos, ne "trikovi"):
-  * automatski titlovi riječ-po-riječ (Whisper), trenutna riječ žuta
-  * naslov/hook traka na vrhu
-  * punch-in zoom u trenutku vrhunca
-  * progress bar na dnu
-  * credit streameru (twitch.tv/ime)
-  * prijedlog YouTube naslova + opisa (.txt pored clipa)
+What it adds (real editing, not "tricks"):
+  * word-by-word captions (Whisper), current word highlighted
+  * hook banner at the top
+  * punch-in zoom at the peak
+  * progress bar at the bottom
+  * credit to the creator (twitch.tv/name)
+  * suggested title + description (.txt next to the clip)
 
-Titlovi trebaju: pip install faster-whisper  (bez toga sve ostalo i dalje radi)
+Captions need: pip install faster-whisper  (everything else works without it)
 """
 import json
 import os
@@ -31,7 +31,7 @@ def _whisper(name):
             from faster_whisper import WhisperModel
         except ImportError:
             return None
-        print(f"   učitavam Whisper model '{name}' (prvi put se skida ~0.5 GB)…")
+        print(f"   loading Whisper model '{name}' (first run downloads ~0.5 GB)…")
         _model = WhisperModel(name, device="cpu", compute_type="int8")
         _model_name = name
     return _model
@@ -80,19 +80,19 @@ def check_moment(src, peak, model_name, min_words=4):
             i vrhunce bez reakcije streamera (samo buka igre/glazba)."""
     black = black_seconds(src, max(0.0, peak - 6), 14)
     if black >= 5:
-        return False, f"crn ekran {black:.0f}/14 s (prijelaz scene / BRB / učitavanje)"
+        return False, f"black screen {black:.0f}/14 s (scene change / BRB / loading)"
     words = transcribe(src, max(0.0, peak - 6), 14, model_name)
     if _model is None:  # nema Whispera → ne možemo provjeriti, pusti
         return True, ""
     text = " ".join(w[2] for w in words)
     if ALERT.search(text):
-        return False, f'zahvala/alert: "{text[:60]}"'
+        return False, f'thank-you/alert: "{text[:60]}"'
     # "thank you" točno u vrhuncu = gotovo uvijek reakcija na donation/sub alert
     at_peak = " ".join(w[2] for w in words if 4 <= w[0] <= 11).lower()
     if "thank" in at_peak:
-        return False, f'zahvala u vrhuncu: "{at_peak[:50]}"'
+        return False, f'thank-you at the peak: "{at_peak[:50]}"'
     if len(words) < min_words:
-        return False, f"streamer ne reagira ({len(words)} riječi oko vrhunca)"
+        return False, f"streamer does not react ({len(words)} words around the peak)"
     return True, ""
 
 
@@ -323,13 +323,13 @@ def ai_meta(streamer, words, peak_rel):
     if _ai["off"] or not words:
         return None
     if _ai["budget"] is not None and _ai["spent"] >= _ai["budget"]:
-        print(f"   (AI budžet ${_ai['budget']:.3f} potrošen – dalje hookovi bez AI-ja; povećaj s --ai-budget)")
+        print(f"   (AI budget ${_ai['budget']:.3f} used up – hooks continue without AI; raise it with --ai-budget)")
         _ai["off"] = True
         return None
     try:
         import anthropic
     except ImportError:
-        print("   (AI isključen: pokreni 'pip install anthropic' i postavi ANTHROPIC_API_KEY)")
+        print("   (AI off: run 'pip install anthropic' and set ANTHROPIC_API_KEY)")
         _ai["off"] = True
         return None
     if _ai["client"] is None:
@@ -356,26 +356,26 @@ def ai_meta(streamer, words, peak_rel):
             messages=[{"role": "user", "content": f"Streamer: {streamer}\nTranscript:\n" + "\n".join(lines)}],
         )
     except anthropic.AuthenticationError:
-        print("   (AI isključen: nema ANTHROPIC_API_KEY – koristim citat iz clipa)")
+        print("   (AI off: no ANTHROPIC_API_KEY – using a quote from the clip)")
         _ai["off"] = True
         return None
     except anthropic.APIError as e:
         msg = str(getattr(e, "message", e))
         if "credit" in msg.lower() or "billing" in msg.lower():
-            print("   (AI isključen: nema više kredita na Anthropic računu – hookovi idu bez AI-ja)")
+            print("   (AI off: no credits left on the Anthropic account – hooks continue without AI)")
             _ai["off"] = True
         else:
-            print(f"   (AI greška, preskačem za ovaj clip: {msg[:120]})")
+            print(f"   (AI error, skipping AI for this clip: {msg[:120]})")
         return None
     except Exception as e:  # npr. nema nikakvih vjerodajnica
-        print(f"   (AI isključen: {e})")
+        print(f"   (AI off: {e})")
         _ai["off"] = True
         return None
     u = r.usage
     cost = (u.input_tokens * AI_PRICE[0] + u.output_tokens * AI_PRICE[1]) / 1e6
     _ai["spent"] += cost
     _ai["calls"] += 1
-    print(f"   AI: ${cost:.4f} (ovo pokretanje: ${_ai['spent']:.3f}, {_ai['calls']} poziva)")
+    print(f"   AI: ${cost:.4f} (this run: ${_ai['spent']:.3f}, {_ai['calls']} calls)")
     if r.stop_reason != "end_turn":
         return None
     text = next((b.text for b in r.content if b.type == "text"), "")
@@ -446,24 +446,24 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
         else:
             words = transcribe(src, start, length, whisper_model)
         if not words:
-            print("   (nema titlova – nema govora ili faster-whisper nije instaliran)")
+            print("   (no captions – no speech, or faster-whisper is not installed)")
 
     black = black_seconds(src, start, length)
     if black > 0.35 * length:
-        print(f"   crn ekran {black:.0f}/{length:.0f} s u clipu (prijelaz scene/BRB) – preskačem")
+        print(f"   black screen {black:.0f}/{length:.0f} s in the clip (scene change/BRB) – skipping")
         return None
 
     meta = ai_meta(streamer or "Streamer", words, peak_rel) if ai else None
     if meta and meta.get("boring"):
-        print("   AI: dosadan trenutak (zahvala/reklama/ništa se ne događa) – preskačem")
+        print("   AI: boring moment (thank-you/ad/nothing happens) – skipping")
         return None
     if meta and meta.get("off_topic"):
-        print(f"   AI: nije na temi ({profile.P['on_topic']}) – preskačem")
+        print(f"   AI: off topic (not {profile.P['on_topic']}) – skipping")
         return None
     if meta and meta.get("spoiler"):
         stem = "SPOILER_" + stem
         out_name = stem + ".mp4"
-        print("   AI: SPOILER – datoteka označena, ne objavljuj bez upozorenja")
+        print("   AI: SPOILER – file marked, do not post without a warning")
 
     chain = vf
     if zoom:  # punch-in 1.15x od ~0.3s prije vrhunca, 3s
@@ -495,7 +495,7 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
     # Samo AI hook – citat streamera se ne čita tvojim glasom.
     hook_in, amap, voiced = [], ["-map", "0:a?"], False
     if voice_hook and meta and meta.get("hook"):
-        print("   glasovni hook…")
+        print("   voice hook…")
         hv = voice_line(meta["hook"], os.path.join(tmp, "hook.wav"))
         if hv:
             d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -516,7 +516,7 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
                             os.path.join(out_dir, out_name)],
                            cwd=tmp, capture_output=True, text=True, errors="replace")  # cwd → subtitles vidi samo "subs.ass"
         if r.returncode != 0:
-            raise RuntimeError(f"ffmpeg nije uspio renderirati {out_name}:\n{r.stderr.strip()[-1500:]}")
+            raise RuntimeError(f"ffmpeg failed to render {out_name}:\n{r.stderr.strip()[-1500:]}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -524,7 +524,7 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
     if meta:
         title = meta["title"]
     with open(os.path.join(out_dir, stem + ".txt"), "w", encoding="utf-8") as f:
-        f.write(f"NASLOV:\n{title}\n\nOPIS:\n{desc}\n")
+        f.write(f"TITLE:\n{title}\n\nDESCRIPTION:\n{desc}\n")
     with open(os.path.join(out_dir, stem + ".json"), "w", encoding="utf-8") as f:
         json.dump({"file": out_name, "title": title, "hook": banner, "description": desc,
                    "score": score, "streamer": streamer, "spoiler": bool(meta and meta.get("spoiler")),

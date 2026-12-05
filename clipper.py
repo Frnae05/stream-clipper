@@ -1,18 +1,19 @@
 """
-Auto-clipper: pronalazi najzanimljivije trenutke u snimci streama i radi
-vertikalne (9:16) clipove spremne za YouTube Shorts.
+Auto-clipper: finds the most interesting moments in a stream recording / VOD and turns them into
+edited vertical (9:16) clips ready for YouTube Shorts, TikTok and Reels.
 
-Signali:
-  1. ZVUK  – nagli skokovi glasnoće (streamer viče, eksplozije, smijeh)
-  2. CHAT  – (opcionalno) skokovi chat aktivnosti + "hype" emoteovi (KEKW, LUL, CLIP...)
+Signals:
+  1. AUDIO – sudden loudness spikes (shouting, explosions, laughter)
+  2. CHAT  – (optional) bursts of chat activity + hype emotes (KEKW, LUL, CLIP…)
 
-Upotreba:
-    python clipper.py snimka_1763560000.webm
-    python clipper.py snimka_1763560000.webm --chat chat_xqc_1763559990.jsonl
-    python clipper.py snimka.webm --count 15 --length 45 --mode crop
-    python clipper.py snimka.webm --dry-run          # samo ispiše kandidate
+Usage:
+    python clipper.py stream_1763560000.webm
+    python clipper.py stream_1763560000.webm --chat chat_xqc_1763559990.jsonl
+    python clipper.py https://www.youtube.com/watch?v=...   --streamer "Channel"
+    python clipper.py vod.mp4 --count 15 --mode crop --profile podcast
+    python clipper.py vod.mp4 --dry-run          # only list the moments
 
-Treba samo Python 3.9+ i ffmpeg u PATH-u. Nema drugih paketa.
+Needs only Python 3.9+ and ffmpeg on PATH; optional extras in requirements.txt.
 """
 import argparse
 import json
@@ -60,7 +61,7 @@ def fix_webm(path):
     fixed = os.path.splitext(path)[0] + ".fixed.mkv"
     if os.path.exists(fixed) and os.path.getmtime(fixed) >= os.path.getmtime(path):
         return fixed
-    print("[1/4] Popravljam WebM (remux, bez gubitka kvalitete)…")
+    print("[1/4] Fixing WebM (lossless remux)…")
     try:
         run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts",
              "-i", path, "-c", "copy", fixed], capture_output=True)
@@ -75,11 +76,11 @@ def fix_webm(path):
 
 def audio_levels(path):
     """Vraća listu RMS glasnoće (dB) za svaku sekundu snimke."""
-    print("[2/4] Analiziram zvuk…")
+    print("[2/4] Analysing audio…")
     has_audio = run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
                      "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip()
     if not has_audio:
-        print("   ! Nema zvuka u snimci – koristim samo chat (ako postoji).")
+        print("   ! No audio in the recording – using chat only (if available).")
         return []
     af = ("aresample=16000,asetnsamples=n=16000:p=0,"
           "astats=metadata=1:reset=1,"
@@ -98,7 +99,7 @@ def audio_levels(path):
                 levels.append(-90.0)
     p.wait()
     if not levels:
-        print("   ! Nema zvuka u snimci – koristim samo chat (ako postoji).")
+        print("   ! No audio in the recording – using chat only (if available).")
     return levels
 
 
@@ -173,9 +174,9 @@ def chat_score(chat_path, start_epoch, n, delay):
             if 0 <= i < n:
                 counts[i] += 1.0 + 1.5 * len(HYPE.findall(text))
                 total += 1
-    print(f"   chat: {total} poruka unutar snimke")
+    print(f"   chat: {total} messages within the recording")
     if total < 20:
-        print("   ! Premalo chat poruka u vremenu snimke – provjeri --start / vrijeme pokretanja loggera.")
+        print("   ! Too few chat messages during the recording – check --start / when the logger was started.")
         return [0.0] * n
     sm = moving_avg(counts, 10)
     base = rolling_median(sm, 300)
@@ -212,34 +213,34 @@ def render(src, start, length, out, mode):
 
 def add_edit_args(ap):
     import clip_profile
-    g = ap.add_argument_group("montaža")
+    g = ap.add_argument_group("editing")
     clip_profile.add_arg(g)
-    g.add_argument("--streamer", help="ime streamera/govornika (za credit, naslov i hashtagove), npr. xQc")
-    g.add_argument("--banner", help="tekst trake na vrhu (default: AI hook / citat / banner_fallback iz profila)")
+    g.add_argument("--streamer", help="streamer/speaker name (for credit, title and hashtags), e.g. xQc")
+    g.add_argument("--banner", help="top banner text (default: AI hook / quote / profile banner_fallback)")
     g.add_argument("--whisper-model", default="small", help="tiny/base/small/medium (default small)")
-    g.add_argument("--no-captions", action="store_true", help="bez titlova")
-    g.add_argument("--no-zoom", action="store_true", help="bez punch-in zooma")
-    g.add_argument("--raw", action="store_true", help="bez ikakve montaže (samo izrez)")
+    g.add_argument("--no-captions", action="store_true", help="no captions")
+    g.add_argument("--no-zoom", action="store_true", help="no punch-in zoom")
+    g.add_argument("--raw", action="store_true", help="no editing at all (plain cut)")
     g.add_argument("--no-filter", action="store_true",
-                   help="ne preskači zahvale za sub/donaciju i trenutke bez reakcije streamera")
+                   help="keep sub/donation thank-yous and moments where the streamer does not react")
     g.add_argument("--min-words", type=int, default=4,
-                   help="min riječi streamera oko vrhunca (default 4)")
+                   help="min words spoken around the peak (default 4)")
     g.add_argument("--fixed-length", action="store_true",
-                   help="bez pametnog rezanja: svaki clip točno --length sekundi")
+                   help="no smart cut: every clip exactly --length seconds")
     g.add_argument("--ai", action="store_true",
-                   help="Claude piše hook i naslov, označi spoilere i preskače dosadne (treba ANTHROPIC_API_KEY, ~1-2 centa po clipu)")
-    g.add_argument("--source-url", help="link na original za credit/opis (default https://twitch.tv/<streamer>)")
+                   help="Claude writes the hook and title, flags spoilers and skips boring clips (needs ANTHROPIC_API_KEY, ~$0.005 per clip)")
+    g.add_argument("--source-url", help="link to the original for credit/description (default https://twitch.tv/<streamer>)")
     g.add_argument("--no-voice", action="store_true",
-                   help="bez glasovnog hooka (tvoj klonirani glas izgovori AI hook na početku)")
+                   help="no voice hook (your cloned voice reads the AI hook at the start)")
     g.add_argument("--ai-budget", type=float, default=0.75,
-                   help="najviše $ AI troška po pokretanju (default 0.75); poslije hookovi bez AI-ja")
+                   help="max $ AI spend per run (default 0.75); after that hooks are made without AI")
 
 
 def apply_edit_args(a):
     import clip_profile
     import editor
     p = clip_profile.load(a.profile)
-    print(f"   profil: {p['name']}")
+    print(f"   profile: {p['name']}")
     editor.set_ai_budget(a.ai_budget)
 
 
@@ -248,11 +249,11 @@ def fetch(url, out_dir="downloads"):
     try:
         import yt_dlp
     except ImportError:
-        sys.exit("Za linkove instaliraj yt-dlp:  pip install yt-dlp   (ili prvo skini video sam)")
+        sys.exit("For links install yt-dlp:  pip install yt-dlp   (or download the video first)")
     os.makedirs(out_dir, exist_ok=True)
     opts = {"outtmpl": os.path.join(out_dir, "%(id)s.%(ext)s"), "format": "bv*[height<=1080]+ba/b",
             "merge_output_format": "mkv", "quiet": True, "noprogress": True}
-    print(f"[0/4] Skidam {url} …")
+    print(f"[0/4] Downloading {url} …")
     with yt_dlp.YoutubeDL(opts) as y:
         info = y.extract_info(url, download=True)
         path = y.prepare_filename(info)
@@ -275,7 +276,7 @@ def filter_moments(a, src, candidates, want, length=None):
             if len(kept) >= want:
                 break
         else:
-            print(f"   preskačem {hms(p)}: {why}")
+            print(f"   skipping {hms(p)}: {why}")
     return kept
 
 
@@ -299,23 +300,23 @@ def hms(s):
 # ---------------------------------------------------------------- main
 def main():
     safe_console()
-    ap = argparse.ArgumentParser(description="Auto-clipper za Shorts")
-    ap.add_argument("video", help="snimka (webm/mkv/mp4/ts) ili link (YouTube/Twitch VOD, treba yt-dlp)")
-    ap.add_argument("--chat", help="chat .jsonl iz chat_logger.py")
-    ap.add_argument("--start", type=float, help="unix vrijeme početka snimke (ako nije u imenu datoteke)")
-    ap.add_argument("--chat-delay", type=float, default=6, help="koliko sekundi chat kasni za streamom (default 6)")
-    ap.add_argument("--count", type=int, default=10, help="max broj clipova (default 10)")
-    ap.add_argument("--length", type=float, default=35, help="duljina clipa u sekundama (max 60 za Shorts, default 35)")
+    ap = argparse.ArgumentParser(description="Auto-clipper for Shorts / TikTok / Reels")
+    ap.add_argument("video", help="recording (webm/mkv/mp4/ts) or a link (YouTube/Twitch VOD, needs yt-dlp)")
+    ap.add_argument("--chat", help="chat .jsonl from chat_logger.py")
+    ap.add_argument("--start", type=float, help="unix time the recording started (if not in the file name)")
+    ap.add_argument("--chat-delay", type=float, default=6, help="how many seconds chat lags behind the stream (default 6)")
+    ap.add_argument("--count", type=int, default=10, help="max number of clips (default 10)")
+    ap.add_argument("--length", type=float, default=35, help="clip length in seconds (max 60 for Shorts, default 35)")
     ap.add_argument("--before", type=float, default=0.3,
-                    help="udio clipa PRIJE vrhunca kad nema pametnog rezanja (default 0.3: vrhunac rano, "
-                         "jer kasni vrhunac = ljudi prijeđu dalje)")
-    ap.add_argument("--min-gap", type=int, default=90, help="min razmak između clipova u sekundama (default 90)")
-    ap.add_argument("--threshold", type=float, default=1.5, help="min score (niže = više clipova, default 1.5)")
-    ap.add_argument("--chat-weight", type=float, default=1.5, help="težina chata naspram zvuka (default 1.5)")
+                    help="share of the clip BEFORE the peak without smart cutting (default 0.3: peak early, "
+                         "a late peak makes people swipe away)")
+    ap.add_argument("--min-gap", type=int, default=90, help="min gap between clips in seconds (default 90)")
+    ap.add_argument("--threshold", type=float, default=1.5, help="min score (lower = more clips, default 1.5)")
+    ap.add_argument("--chat-weight", type=float, default=1.5, help="weight of chat vs audio (default 1.5)")
     ap.add_argument("--mode", choices=["blur", "crop", "horizontal"], default="blur",
-                    help="blur = cijela slika + mutna pozadina (default), crop = sredina full screen, horizontal = 16:9")
-    ap.add_argument("--out", default="clips", help="izlazna mapa (default clips)")
-    ap.add_argument("--dry-run", action="store_true", help="samo ispiši kandidate, ne renderaj")
+                    help="blur = whole frame on a blurred background (default), crop = centre full screen, horizontal = 16:9")
+    ap.add_argument("--out", default="clips", help="output folder (default clips)")
+    ap.add_argument("--dry-run", action="store_true", help="only list the moments, do not render")
     add_edit_args(ap)
     a = ap.parse_args()
     apply_edit_args(a)
@@ -325,7 +326,7 @@ def main():
         a.streamer = a.streamer or uploader
         a.source_url = a.source_url or page
     if not os.path.exists(a.video):
-        sys.exit(f"Ne postoji: {a.video}")
+        sys.exit(f"Not found: {a.video}")
     length = min(a.length, 60)
 
     src = fix_webm(a.video)
@@ -333,10 +334,10 @@ def main():
     levels = audio_levels(src)
     n = max(len(levels), int(dur))
     if n < 10:
-        sys.exit("Snimka je prekratka (ispod 10 s).")
+        sys.exit("Recording is too short (under 10 s).")
     if n < length:
         length = float(n)
-        print(f"   snimka je kraća od clipa – clip skraćen na {n} s")
+        print(f"   recording is shorter than the clip – clip shortened to {n} s")
     levels += [levels[-1] if levels else -90.0] * (n - len(levels))
     score = audio_score(levels) if any(v > -89 for v in levels) else [0.0] * n
 
@@ -345,24 +346,24 @@ def main():
         if start is None:
             m = re.search(r"(\d{10})", os.path.basename(a.video))
             if not m:
-                sys.exit("Ne znam kad je snimka počela – dodaj --start <unix vrijeme> (piše na recorder stranici).")
+                sys.exit("Unknown recording start time – add --start <unix time> (shown on the recorder page).")
             start = float(m.group(1))
-        print("[3/4] Analiziram chat…")
+        print("[3/4] Analysing chat…")
         cs = chat_score(a.chat, start, n, a.chat_delay)
         score = [s + a.chat_weight * c for s, c in zip(score, cs)]
     else:
-        print("[3/4] Nema chata – koristim samo zvuk (s --chat je puno bolje).")
+        print("[3/4] No chat – using audio only (--chat works much better).")
 
     peaks = pick_moments(score, a.count * 3, a.min_gap, a.threshold)
     if not peaks:
-        sys.exit("Nema dovoljno jakih trenutaka. Probaj niži --threshold (npr. 1.0).")
+        sys.exit("No strong enough moments. Try a lower --threshold (e.g. 1.0).")
     if a.dry_run:
         peaks = peaks[:a.count]
     else:
-        print("   provjeravam kandidate (reakcija streamera, alerti)…")
+        print("   checking candidates (streamer reaction, alerts)…")
         peaks = filter_moments(a, src, peaks, a.count)
         if not peaks:
-            sys.exit("Svi kandidati su odbijeni. Probaj --no-filter ili niži --min-words.")
+            sys.exit("All candidates were rejected. Try --no-filter or a lower --min-words.")
 
     clips = []
     for p in peaks:
@@ -370,7 +371,7 @@ def main():
         clips.append({"peak": p, "start": round(st, 2), "score": round(score[p], 2)})
     clips.sort(key=lambda c: c["start"])  # kronološki
 
-    print(f"\nPronađeno {len(clips)} trenutaka:")
+    print(f"\nFound {len(clips)} moments:")
     for i, c in enumerate(clips, 1):
         print(f"  #{i:02d}  {hms(c['start'])} – {hms(c['start'] + length)}   score {c['score']:.2f}")
     if a.dry_run:
@@ -378,7 +379,7 @@ def main():
 
     os.makedirs(a.out, exist_ok=True)
     base = re.sub(r"\.fixed$", "", os.path.splitext(os.path.basename(src))[0])
-    print(f"\n[4/4] Renderam u '{a.out}/' ({a.mode})…")
+    print(f"\n[4/4] Rendering to '{a.out}/' ({a.mode})…")
     for i, c in enumerate(clips, 1):
         name = f"{base}_{i:02d}_{hms(c['start']).replace(':', '-')}.mp4"
         c["file"] = name
@@ -386,10 +387,10 @@ def main():
         c["title"] = render_edited(a, src, c["start"], length, os.path.join(a.out, name),
                                    c["peak"] - c["start"], c["score"])
         if c["title"]:
-            print(f"     naslov: {c['title']}")
+            print(f"     title: {c['title']}")
     with open(os.path.join(a.out, f"{base}_clips.json"), "w", encoding="utf-8") as f:
         json.dump(clips, f, indent=2)
-    print(f"\nGotovo! {len(clips)} clipova u mapi '{a.out}'. Pogledaj ih prije uploada.")
+    print(f"\nDone! {len(clips)} clips in '{a.out}'. Watch them before uploading.")
 
 
 if __name__ == "__main__":

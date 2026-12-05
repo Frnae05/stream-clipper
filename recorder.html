@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="hr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -31,39 +31,39 @@
 <body>
 <div class="card">
   <h1>Tab Recorder</h1>
-  <p class="sub">Snima odabrani Chrome tab (video + zvuk) direktno na disk. Kad te pita, odaberi <b>Chrome tab</b> i uključi <b>„Also share tab audio"</b>.</p>
+  <p class="sub">Records the chosen Chrome tab (video + audio) straight to disk. When asked, pick a <b>Chrome tab</b> and turn on <b>"Also share tab audio"</b>.</p>
 
-  <label for="mode">Način</label>
+  <label for="mode">Mode</label>
   <select id="mode">
-    <option value="live" selected>LIVE – segmenti u mapu (live.py clipa dok stream traje)</option>
-    <option value="file">Jedna datoteka (clipper.py nakon streama)</option>
+    <option value="live" selected>LIVE – segments to a folder (live.py clips while the stream runs)</option>
+    <option value="file">Single file (clipper.py after the stream)</option>
   </select>
 
-  <label for="seg">Duljina segmenta (LIVE)</label>
+  <label for="seg">Segment length (LIVE)</label>
   <select id="seg">
-    <option value="300">5 min – clipovi brže stižu</option>
+    <option value="300">5 min – clips arrive sooner</option>
     <option value="600" selected>10 min</option>
     <option value="900">15 min</option>
   </select>
 
-  <label for="quality">Kvaliteta</label>
+  <label for="quality">Quality</label>
   <select id="quality">
     <option value="3000000">720p-ish · 3 Mbps (~1.3 GB/h)</option>
     <option value="6000000" selected>1080p · 6 Mbps (~2.7 GB/h)</option>
-    <option value="10000000">1080p visoka · 10 Mbps (~4.5 GB/h)</option>
+    <option value="10000000">1080p high · 10 Mbps (~4.5 GB/h)</option>
   </select>
 
   <div class="row">
-    <button id="start">Odaberi tab i snimaj</button>
-    <button id="stop" disabled>Zaustavi</button>
+    <button id="start">Pick a tab and record</button>
+    <button id="stop" disabled>Stop</button>
   </div>
 
   <div class="stats">
-    <div class="stat"><b id="time">00:00:00</b><span>trajanje</span></div>
-    <div class="stat"><b id="size">0 MB</b><span>zapisano</span></div>
-    <div class="stat"><b id="segs">–</b><span>segmenata</span></div>
+    <div class="stat"><b id="time">00:00:00</b><span>duration</span></div>
+    <div class="stat"><b id="size">0 MB</b><span>written</span></div>
+    <div class="stat"><b id="segs">–</b><span>segments</span></div>
   </div>
-  <div id="status">Spremno.</div>
+  <div id="status">Ready.</div>
   <video id="preview" muted autoplay playsinline></video>
 </div>
 
@@ -80,8 +80,8 @@ function pickMime() {
 const fmt = s => [s/3600|0, (s/60|0)%60, s%60|0].map(n => String(n).padStart(2,'0')).join(':');
 const setStatus = (t, recording=false) => { $('status').textContent = t; $('status').className = recording ? 'rec' : ''; };
 
-// Jedan MediaRecorder = jedna datoteka. U LIVE načinu svakih N minuta zatvorimo
-// datoteku (tad postaje vidljiva live.py-u) i odmah krenemo s novom.
+// One MediaRecorder = one file. In LIVE mode every N minutes the file is closed
+// (that is when live.py sees it) and a new one starts right away.
 async function startSegment() {
   const epoch = Math.floor(Date.now() / 1000);
   const handle = dir ? await dir.getFileHandle(`seg_${epoch}.webm`, { create: true }) : fileHandle;
@@ -91,7 +91,7 @@ async function startSegment() {
   rec.ondataavailable = e => {
     if (!e.data.size) return;
     bytes += e.data.size;
-    chain = chain.then(() => writable.write(e.data)).catch(err => setStatus('Greška pri pisanju: ' + err));
+    chain = chain.then(() => writable.write(e.data)).catch(err => setStatus('Write error: ' + err));
   };
   const done = new Promise(res => rec.onstop = async () => { await chain; await writable.close(); res(); });
   rec.start(1000);
@@ -102,25 +102,25 @@ async function startSegment() {
 async function rotate() {
   if (stopping || !current) return;
   const old = current;
-  current = await startSegment();   // novi kreće prije nego stari stane → bez rupe
+  current = await startSegment();   // the new one starts before the old one stops → no gap
   old.rec.stop();
   await old.done;
-  setStatus(`Snimam… zatvoren ${old.name} (live.py ga sad obrađuje).`, true);
+  setStatus(`Recording… closed ${old.name} (live.py is processing it now).`, true);
 }
 
 $('start').onclick = async () => {
-  if (!window.showSaveFilePicker) { setStatus('Treba ti Chrome ili Edge (File System Access API).'); return; }
+  if (!window.showSaveFilePicker) { setStatus('Needs Chrome or Edge (File System Access API).'); return; }
   const live = $('mode').value === 'live';
   try {
-    if (live) dir = await window.showDirectoryPicker({ id: 'gta-rec', mode: 'readwrite' });
+    if (live) dir = await window.showDirectoryPicker({ id: 'tab-rec', mode: 'readwrite' });
     else {
       dir = null;
       fileHandle = await window.showSaveFilePicker({
-        suggestedName: `snimka_${Math.floor(Date.now()/1000)}.webm`,
+        suggestedName: `recording_${Math.floor(Date.now()/1000)}.webm`,
         types: [{ description: 'WebM video', accept: { 'video/webm': ['.webm'] } }]
       });
     }
-  } catch (e) { setStatus('Odabir mape/datoteke otkazan.'); return; }
+  } catch (e) { setStatus('Folder/file selection cancelled.'); return; }
 
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
@@ -128,7 +128,7 @@ $('start').onclick = async () => {
       audio: { suppressLocalAudioPlayback: false },
       preferCurrentTab: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'include', systemAudio: 'include'
     });
-  } catch (e) { setStatus('Odabir taba otkazan.'); return; }
+  } catch (e) { setStatus('Tab selection cancelled.'); return; }
 
   stopping = false; bytes = 0; segCount = 0; startMs = Date.now();
   current = await startSegment();
@@ -138,8 +138,8 @@ $('start').onclick = async () => {
   $('preview').srcObject = stream; $('preview').style.display = 'block';
   $('start').disabled = true; $('stop').disabled = false;
   setStatus(stream.getAudioTracks().length
-    ? (live ? 'Snimam u segmentima… pokreni live.py na istu mapu.' : 'Snimam… ostavi ovaj tab otvoren.')
-    : 'UPOZORENJE: nema zvuka! Zaustavi i ponovi s "Also share tab audio".', !!stream.getAudioTracks().length);
+    ? (live ? 'Recording in segments… run live.py on the same folder.' : 'Recording… keep this tab open.')
+    : 'WARNING: no audio! Stop and retry with "Also share tab audio".', !!stream.getAudioTracks().length);
   timer = setInterval(() => {
     $('time').textContent = fmt((Date.now() - startMs) / 1000);
     $('size').textContent = bytes > 1e9 ? (bytes/1e9).toFixed(2) + ' GB' : (bytes/1e6).toFixed(0) + ' MB';
@@ -156,7 +156,7 @@ $('stop').onclick = async () => {
   stream.getTracks().forEach(t => t.stop());
   $('preview').style.display = 'none';
   $('start').disabled = false; $('stop').disabled = true;
-  setStatus(dir ? `Gotovo! ${segCount} segmenata spremljeno.` : `Gotovo! Spremljeno: ${current.name}. Pokreni clipper.py na tu datoteku.`);
+  setStatus(dir ? `Done! ${segCount} segments saved.` : `Done! Saved: ${current.name}. Run clipper.py on that file.`);
   current = null;
 };
 window.onbeforeunload = e => { if (current && !stopping) { e.preventDefault(); return ''; } };

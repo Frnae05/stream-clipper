@@ -46,7 +46,7 @@ def run_cli(*args, cwd):
 def test_dry_run_finds_the_loud_moments(stream):
     d, path = stream
     out = run_cli("clipper.py", path, "--dry-run", "--count", "5", "--min-gap", "20", cwd=d)
-    assert "Pronađeno 2" in out
+    assert "Found 2 moments" in out
 
 
 @needs_ffmpeg

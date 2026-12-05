@@ -1,4 +1,7 @@
-"""Radi kopije clipova manje od ~9.5 MB (limit za upload preko Chrome ekstenzije) u mapu upload/."""
+"""Makes copies of clips under ~9.5 MB (size limit of some upload tools) in an output folder.
+
+  python upload_prep.py upload/ clip1.mp4 clip2.mp4@720     # @720 = also scale to 720p
+"""
 import os
 import subprocess
 import sys

@@ -1,12 +1,13 @@
 """
-Twitch chat logger – snima chat kanala (anonimno, bez logina) u .jsonl datoteku.
-Chat aktivnost je najbolji signal za "zanimljiv trenutak" (KEKW spam, "CLIP IT", itd.).
+Twitch chat logger – logs a channel's chat (anonymously, no login) to a .jsonl file.
+Chat activity is the best signal for an "interesting moment" (KEKW spam, "CLIP IT", etc.).
 
-Upotreba:
+Usage:
     python chat_logger.py xqc
     python chat_logger.py xqc --out chat_xqc.jsonl
 
-Pokreni ga U ISTO VRIJEME kad počneš snimati tab. Zaustavi s Ctrl+C.
+Start it AT THE SAME TIME as the recording. Stop with Ctrl+C.
+(live.py runs it for you.)
 """
 import argparse
 import json
@@ -28,12 +29,12 @@ def run(channel: str, out_path: str, quiet: bool = False) -> None:
                 sock = socket.create_connection((HOST, PORT), timeout=300)
                 nick = f"justinfan{random.randint(10000, 99999)}"  # anonimni read-only login
                 sock.sendall(f"NICK {nick}\r\nJOIN #{channel}\r\n".encode())
-                print(f"[chat] spojen na #{channel} → {out_path}")
+                print(f"[chat] connected to #{channel} → {out_path}")
                 buf = ""
                 while True:
                     data = sock.recv(65536)
                     if not data:
-                        raise ConnectionError("veza prekinuta")
+                        raise ConnectionError("connection lost")
                     buf += data.decode("utf-8", "ignore")
                     *lines, buf = buf.split("\r\n")
                     for line in lines:
@@ -49,12 +50,12 @@ def run(channel: str, out_path: str, quiet: bool = False) -> None:
                         out.flush()
                         last_flush = time.time()
                         if not quiet:
-                            print(f"[chat] {count} poruka", end="\r")
+                            print(f"[chat] {count} messages", end="\r")
             except KeyboardInterrupt:
-                print(f"\n[chat] stop. Ukupno {count} poruka.")
+                print(f"\n[chat] stopped. {count} messages in total.")
                 return
             except Exception as e:  # mreža pukne → reconnect
-                print(f"\n[chat] {e} – reconnect za 5s")
+                print(f"\n[chat] {e} – reconnecting in 5 s")
                 time.sleep(5)
 
 
@@ -65,8 +66,8 @@ if __name__ == "__main__":
         except Exception:
             pass
     ap = argparse.ArgumentParser(description="Twitch chat logger")
-    ap.add_argument("channel", help="ime kanala, npr. xqc")
-    ap.add_argument("--out", help="izlazna .jsonl datoteka")
+    ap.add_argument("channel", help="channel name, e.g. xqc")
+    ap.add_argument("--out", help="output .jsonl file")
     a = ap.parse_args()
     run(a.channel, a.out or f"chat_{a.channel.lower()}_{int(time.time())}.jsonl")
     sys.exit(0)

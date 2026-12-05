@@ -1,18 +1,18 @@
 """
-Dugi YouTube video (16:9) od najboljih trenutaka iz snimki live.py-a.
-Naslov, thumbnail tekst, opis i hashtagovi dolaze iz profila (--profile).
+Long YouTube video (16:9) from the best moments recorded by live.py.
+Title, thumbnail text, description and hashtags come from the profile (--profile).
 
-Uzme najbolje ocijenjene trenutke (iz .json uz clipove koje radi live.py), izreže ih
-ŠIRE iz sirovih snimki (default 50 s), u horizontalnom formatu s titlovima i imenom
-streamera, složi ih u jedan video, napravi poglavlja za opis i thumbnail.
+Takes the best-scored moments (from the .json next to live.py's clips), cuts them WIDER
+from the raw recordings (default 50 s), horizontal with captions and the streamer's name,
+joins them into one video and makes chapters for the description and a thumbnail.
 
-Upotreba:
-    python longform.py                                  # zadnja 24 h, 12 trenutaka
-    python longform.py --hours 12 --count 15 --voice glas\\uvod_dugi.m4a
+Usage:
+    python longform.py                                  # last 24 h, 12 moments
+    python longform.py --hours 12 --count 15 --voice intro_long.m4a
     python longform.py --profile gta6
     python longform.py --title "Best Moments of the Week" --thumb-text "BEST OF THE WEEK"
 
-Rezultat: longform\\<datum>\\video.mp4, opis.txt (naslov, opis s poglavljima), thumbnail.jpg
+Output: longform/<date>/video.mp4, description.txt (title, description with chapters), thumbnail.jpg
 """
 import argparse
 import glob
@@ -106,18 +106,19 @@ def hms(s):
 
 def main():
     clipper.safe_console()
-    ap = argparse.ArgumentParser(description="Dugi 16:9 video od najboljih trenutaka")
-    ap.add_argument("--snimke", default=os.path.join(ROOT, "snimke"))
-    ap.add_argument("--hours", type=float, default=24, help="trenuci iz zadnjih N sati (default 24)")
-    ap.add_argument("--count", type=int, default=12, help="broj trenutaka (default 12 ≈ 10 min)")
-    ap.add_argument("--each", type=float, default=50, help="sekundi po trenutku (default 50)")
+    ap = argparse.ArgumentParser(description="Long 16:9 video from the best live moments")
+    ap.add_argument("--recordings", "--snimke", dest="snimke", default=os.path.join(ROOT, "snimke"),
+                    help="folder with one subfolder per streamer (live.py --dir), default snimke/")
+    ap.add_argument("--hours", type=float, default=24, help="moments from the last N hours (default 24)")
+    ap.add_argument("--count", type=int, default=12, help="number of moments (default 12 ≈ 10 min)")
+    ap.add_argument("--each", type=float, default=50, help="seconds per moment (default 50)")
     ap.add_argument("--max-per-streamer", type=int, default=5)
     ap.add_argument("--order", choices=["time", "countdown"], default="time",
-                    help="time = kronološki (priča noći), countdown = #N … #1")
+                    help="time = chronological (the story of the night), countdown = #N … #1")
     clip_profile.add_arg(ap)
-    ap.add_argument("--title", help="naslov videa (default longform_title iz profila)")
-    ap.add_argument("--thumb-text", help="veliki tekst na thumbnailu (default longform_thumbnail iz profila)")
-    ap.add_argument("--voice", help="tvoj snimljeni uvod (mp3/m4a/wav)")
+    ap.add_argument("--title", help="video title (default: profile longform_title)")
+    ap.add_argument("--thumb-text", help="big thumbnail text (default: profile longform_thumbnail)")
+    ap.add_argument("--voice", help="your recorded intro (mp3/m4a/wav)")
     ap.add_argument("--whisper-model", default="small")
     ap.add_argument("--out", default=os.path.join(ROOT, "longform"))
     a = ap.parse_args()
@@ -140,7 +141,7 @@ def main():
         m["_dir"] = os.path.dirname(os.path.dirname(jp))
         items.append(m)
     if not items:
-        sys.exit("Nema trenutaka s 'peak_epoch' u zadanom razdoblju (live.py ih bilježi od nove verzije).")
+        sys.exit("No moments with 'peak_epoch' in that period (they are recorded by live.py).")
 
     chosen, per = [], {}
     for m in sorted(items, key=lambda x: x.get("score") or 0, reverse=True):
@@ -162,7 +163,7 @@ def main():
     out_dir = os.path.join(a.out, stamp)
     os.makedirs(out_dir, exist_ok=True)
     work = tempfile.mkdtemp(prefix="longform_")
-    print(f"Dugi video od {len(chosen)} trenutaka → {out_dir}")
+    print(f"Long video from {len(chosen)} moments → {out_dir}")
 
     parts, chapters, t = [], [], 0.0
     before, after = a.each * 0.65, a.each * 0.35
@@ -191,7 +192,7 @@ def main():
         who = m.get("streamer") or "Streamer"
         src, s0 = source_window(m["_dir"], m["peak_epoch"], before, after, work)
         if not src:
-            print(f"  ! nema sirove snimke za {m['file']} – preskačem")
+            print(f"  ! no raw recording for {m['file']} – skipping")
             continue
         label = (m.get("hook") or "").strip('"')
         channel = os.path.basename(m["_dir"])
@@ -213,7 +214,7 @@ def main():
         t += clipper.duration(out)
 
     if not parts:
-        sys.exit("Ništa nije izrezano.")
+        sys.exit("Nothing was cut.")
     # spajanje (ponovno kodiranje radi sigurnog spoja različitih izvora)
     n = len(parts)
     fc = "".join(f"[{i}:v]fps=30,scale=1920:1080,setsar=1[v{i}];[{i}:a]aresample=48000,"
@@ -225,7 +226,7 @@ def main():
     video = os.path.join(out_dir, "video.mp4")
     cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "[a]", *editor.video_codec(), "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", video]
-    print("Spajam…")
+    print("Joining…")
     subprocess.run(cmd, check=True)
 
     # thumbnail: kadar najboljeg trenutka + veliki tekst
@@ -254,10 +255,10 @@ def main():
             f"⏱️ Chapters\n{chap}\n\n🎥 Streams (go follow them!):\n{links}\n\n"
             f"All credit to the streamers. {P['disclaimer']}".strip() + "\n"
             + " ".join(P["longform_hashtags"]))
-    with open(os.path.join(out_dir, "opis.txt"), "w", encoding="utf-8") as f:
-        f.write(f"NASLOV:\n{title}\n\nOPIS:\n{desc}\n")
+    with open(os.path.join(out_dir, "description.txt"), "w", encoding="utf-8") as f:
+        f.write(f"TITLE:\n{title}\n\nDESCRIPTION:\n{desc}\n")
     shutil.rmtree(work, ignore_errors=True)
-    print(f"\nGotovo ({hms(clipper.duration(video))}):\n  {video}\n  {thumb}\n  {os.path.join(out_dir, 'opis.txt')}")
+    print(f"\nDone ({hms(clipper.duration(video))}):\n  {video}\n  {thumb}\n  {os.path.join(out_dir, 'description.txt')}")
 
 
 if __name__ == "__main__":

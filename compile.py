@@ -1,17 +1,17 @@
 """
-Compilation: "TOP 5 MOMENTS TODAY" od najboljih clipova + TVOJ glas na početku.
-Naslov uvoda dolazi iz profila (compilation_title) ili --title.
+Compilation: "TOP 5 MOMENTS TODAY" from the best clips + YOUR voice as the intro.
+The intro title comes from the profile (compilation_title) or --title.
 
-Ovo je dio koji kanal čini tvojim (rangiranje, okvir, tvoj komentar) – važno za
-YouTube "reused content" pregled kod monetizacije.
+This is what makes the channel yours (ranking, framing, your commentary) – it matters for
+YouTube's "reused content" review when you apply for monetisation.
 
-Upotreba:
-    python compile.py D:\\gta\\xqc\\clips D:\\gta\\kai\\clips --top 5 --voice intro.m4a
-    python compile.py clips --top 5 --title "TOP 5 REACTIONS TO GTA 6" --out top5.mp4
+Usage:
+    python compile.py recordings/xqc/clips recordings/kai/clips --top 5 --voice intro.m4a
+    python compile.py clips --top 5 --title "TOP 5 REACTIONS" --out top5.mp4
 
---voice: snimi se na mobitel (5-10 s, npr. "Ovo su 5 najluđih reakcija na GTA 6 danas,
-broj 1 je nevjerojatan") – postane uvod preko mutne slike s naslovom.
-Clipovi se biraju po score-u iz .json datoteka koje rade clipper.py / live.py.
+--voice: record 5-10 s on your phone (e.g. "These are today's 5 craziest reactions,
+number 1 is unbelievable") – it becomes the intro over a blurred frame with the title.
+Clips are ranked by the score in the .json files written by clipper.py / live.py.
 """
 import argparse
 import glob
@@ -57,17 +57,17 @@ def ass_file(path, W, H, events):
 
 def main():
     clipper.safe_console()
-    ap = argparse.ArgumentParser(description="Top-N compilation s tvojim glasom")
-    ap.add_argument("folders", nargs="+", help="mape s clipovima (clips/ od clipper.py ili live.py)")
+    ap = argparse.ArgumentParser(description="Top-N compilation with your own voice intro")
+    ap.add_argument("folders", nargs="+", help="clip folders (clips/ from clipper.py or live.py)")
     ap.add_argument("--top", type=int, default=5)
     clip_profile.add_arg(ap)
-    ap.add_argument("--title", help="naslov uvoda ({n} = broj clipova); default compilation_title iz profila")
-    ap.add_argument("--voice", help="tvoj snimljeni uvod (mp3/m4a/wav) – preporučeno")
-    ap.add_argument("--include-spoilers", action="store_true", help="uključi clipove označene kao SPOILER")
+    ap.add_argument("--title", help="intro title ({n} = number of clips); default: profile compilation_title")
+    ap.add_argument("--voice", help="your recorded intro (mp3/m4a/wav) – recommended")
+    ap.add_argument("--include-spoilers", action="store_true", help="include clips marked SPOILER")
     ap.add_argument("--out", default="compilation.mp4")
     ap.add_argument("--max-each", type=float, default=12,
-                    help="max sekundi po clipu u compilationu, oko vrhunca (default 12 → Top 5 ≈ 1 min)")
-    ap.add_argument("--max-per-streamer", type=int, default=2, help="najviše clipova istog streamera (default 2)")
+                    help="max seconds per clip, around the peak (default 12 → Top 5 ≈ 1 min)")
+    ap.add_argument("--max-per-streamer", type=int, default=2, help="max clips from the same streamer (default 2)")
     a = ap.parse_args()
     a.title = a.title or clip_profile.load(a.profile)["compilation_title"]
 
@@ -86,7 +86,7 @@ def main():
                 continue
             items.append((m.get("score") or 0, path, m))
     if not items:
-        sys.exit("Nema clipova s .json podacima u tim mapama (napravi ih s clipper.py ili live.py).")
+        sys.exit("No clips with .json data in those folders (make them with clipper.py or live.py).")
     best, per = [], {}
     for it in sorted(items, key=lambda x: x[0], reverse=True):  # najviše --max-per-streamer po streameru
         who = it[2].get("streamer") or "?"
@@ -97,7 +97,7 @@ def main():
             break
     best.reverse()  # #N … #1 – najbolji na kraju drži gledatelje do kraja
     n = len(best)
-    print(f"Compilation od {n} clipova:")
+    print(f"Compilation of {n} clips:")
     for k, (sc, p, m) in enumerate(best):
         print(f"  #{n - k}  {os.path.basename(p)}  (score {sc})")
 
@@ -109,7 +109,7 @@ def main():
 
     if a.voice:
         if not os.path.exists(a.voice):
-            sys.exit(f"Ne postoji: {a.voice}")
+            sys.exit(f"Not found: {a.voice}")
         frame = os.path.join(work, "bg.png")
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "1", "-i", best[-1][1],
                         "-frames:v", "1", frame], check=True)
@@ -127,7 +127,7 @@ def main():
         inputs.append(intro)
         t += dur(intro)
     else:
-        print("  (bez --voice: nema uvoda – tvoj glas je ono što YouTube najviše cijeni kod monetizacije)")
+        print("  (no --voice: no intro – your own voice is what YouTube values most for monetisation)")
 
     trims = {}  # indeks ulaza → (start, trajanje)
     for k, (sc, p, m) in enumerate(best):
@@ -168,12 +168,12 @@ def main():
         cmd += ["-i", os.path.abspath(p)]
     cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "[ca]", *editor.video_codec(),
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out]
-    print("Renderam…")
+    print("Rendering…")
     subprocess.run(cmd, check=True, cwd=work)
     total = dur(out)
-    print(f"\nGotovo: {out}  ({total:.0f} s)")
+    print(f"\nDone: {out}  ({total:.0f} s)")
     if total > 180:
-        print("  ! Dulje od 3 min – za Shorts smanji --top (ili objavi kao običan video).")
+        print("  ! Longer than 3 min – for Shorts lower --top (or post it as a regular video).")
 
 
 if __name__ == "__main__":

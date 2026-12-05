@@ -1,7 +1,7 @@
-"""Doda tvoj glasovni hook na već gotov clip (video se samo kopira, mijenja se zvuk).
+"""Adds your cloned-voice hook to a finished clip (video is copied, only the audio changes).
 
-  python dodaj_glas.py snimke\\kaicenat\\clips\\kaicenat_20261119_03-09-35.mp4 [izlaz.mp4]
-Hook tekst se uzme iz .json pokraj clipa. Bez izlaza → <ime>_glas.mp4.
+  python dodaj_glas.py recordings/kai/clips/kai_20261119_03-09-35.mp4 [out.mp4]
+The hook text is taken from the .json next to the clip. Without out → <name>_glas.mp4.
 """
 import json, os, subprocess, sys, tempfile
 import editor
@@ -11,11 +11,11 @@ def add_voice(clip, out=None):
     meta = json.load(open(os.path.splitext(clip)[0] + ".json", encoding="utf-8-sig"))
     hook = (meta.get("hook") or "").strip('"')
     if not hook or "·" in hook:
-        print("  nema AI hooka:", clip); return None
+        print("  no AI hook:", clip); return None
     tmp = tempfile.mkdtemp(prefix="glas_")
     hv = editor.voice_line(hook, os.path.join(tmp, "hook.wav"))
     if not hv:
-        print("  glas nije uspio:", clip); return None
+        print("  voice failed:", clip); return None
     d = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", hv],
                              capture_output=True, text=True).stdout)
     out = out or os.path.splitext(clip)[0] + "_glas.mp4"

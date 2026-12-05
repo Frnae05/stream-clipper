@@ -109,6 +109,5 @@ ffmpeg. CI runs them on Linux and Windows.
 * Clip responsibly: credit creators (done automatically), respect platform rules and creators' clipping policies.
   Real editing, commentary and your own voice are what make a channel more than a reupload.
 * `glas/` (your voice samples) is in `.gitignore` – never commit it.
-* User-facing messages and the `.bat` helpers are in Croatian (the original author's language); see
-  [README.hr.md](README.hr.md).
+* Croatian readme: [README.hr.md](README.hr.md).
 * License: MIT (see [LICENSE](LICENSE)).
