@@ -106,3 +106,12 @@ def test_lock_is_per_folder(tmp_path):
     assert live.take_lock(str(tmp_path))
     (tmp_path / ".lock").write_text(str(os.getppid()), encoding="utf-8")  # a live other process
     assert not live.take_lock(str(tmp_path))
+
+
+def test_keep_awake_on_macos_uses_caffeinate(monkeypatch):
+    calls = []
+    monkeypatch.setattr(live.sys, "platform", "darwin")
+    monkeypatch.setattr(live.os, "nice", lambda n: n, raising=False)
+    monkeypatch.setattr(live.subprocess, "Popen", lambda cmd, **k: calls.append(cmd))
+    live.keep_awake()
+    assert calls == [["caffeinate", "-i", "-w", str(live.os.getpid())]]

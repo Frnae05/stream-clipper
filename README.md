@@ -19,6 +19,9 @@ stream / VOD / podcast ──► moments (audio + chat) ──► filter (alerts
 
 Needs **Python 3.9+** and **ffmpeg** (with `ffprobe`) on PATH.
 
+macOS: Homebrew's regular `ffmpeg` lacks libass/freetype, so captions fail. Use `brew install ffmpeg-full` and
+`export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`. When recording live, keep the MacBook's lid open.
+
 ```bash
 pip install -r requirements.txt          # all optional, see below
 python clipper.py my_stream.mp4          # → clips/ with .mp4 + .txt (title, description) + .json

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from datetime import datetime
@@ -56,7 +57,16 @@ _procs = []
 
 
 def keep_awake():
-    """While live.py runs, Windows must not sleep (or recording stops). Like a video player – nothing changes permanently."""
+    """While live.py runs, the PC must not sleep (or recording stops). Like a video player – nothing changes permanently."""
+    if sys.platform == "darwin":
+        try:
+            os.nice(10)  # lower priority, inherited by ffmpeg/streamlink
+            # -w: caffeinate exits together with this process. A closed MacBook lid still means sleep.
+            subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            print(f"[live] could not prevent sleep: {e}")
+        return
     try:
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
@@ -104,7 +114,6 @@ def take_lock(d):
 def record_loop(url, quality, seg_len, out_dir, stop):
     """Records the stream directly (streamlink → ffmpeg) into segments seg_YYYYmmddHHMMSS.ts.
     If the stream is not live it waits and retries – it can be started before the stream begins."""
-    import sys
     while not stop.is_set():
         sl = subprocess.Popen([sys.executable, "-m", "streamlink", "--twitch-disable-ads",
                                "--retry-streams", "30", "--retry-max", "0", "--loglevel", "error",

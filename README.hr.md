@@ -19,6 +19,9 @@ stream / VOD / podcast ──► trenuci (zvuk + chat) ──► filter (alerti,
 
 Treba **Python 3.9+** i **ffmpeg** (s `ffprobe`) u PATH-u.
 
+macOS: obični Homebrew `ffmpeg` nema libass/freetype pa titlovi padaju. Koristi `brew install ffmpeg-full` i
+`export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`. Dok snimaš live, ne zatvaraj poklopac MacBooka.
+
 ```bash
 pip install -r requirements.txt          # sve je opcionalno, vidi tablicu
 python clipper.py moj_stream.mp4         # → clips/ s .mp4 + .txt (naslov, opis) + .json
