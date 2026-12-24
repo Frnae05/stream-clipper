@@ -32,7 +32,13 @@ def _whisper(name):
         except ImportError:
             return None
         print(f"   loading Whisper model '{name}' (first run downloads ~0.5 GB)…")
-        _model = WhisperModel(name, device="cpu", compute_type="int8")
+        try:
+            _model = WhisperModel(name, device="cpu", compute_type="int8")
+        except Exception as e:  # offline, blocked download, disk full, damaged cache
+            _model = None  # not remembered: the next clip tries again
+            print(f"   ! Whisper model '{name}' could not be loaded, continuing without it "
+                  f"(no captions, no reaction filter): {e}")
+            return None
         _model_name = name
     return _model
 
@@ -446,7 +452,7 @@ def make_clip(src, start, length, out_path, mode="blur", peak_rel=None, streamer
         else:
             words = transcribe(src, start, length, whisper_model)
         if not words:
-            print("   (no captions – no speech, or faster-whisper is not installed)")
+            print("   (no captions – no speech, or Whisper is not available)")
 
     black = black_seconds(src, start, length)
     if black > 0.35 * length:

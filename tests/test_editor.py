@@ -1,5 +1,7 @@
 """Editing logic that does not need ffmpeg: smart cut, captions, filters, packaging."""
 import re
+import sys
+import types
 
 import clip_profile
 import editor
@@ -103,3 +105,17 @@ def test_base_filter_sizes():
     assert editor.base_filter("horizontal")[1:3] == (1920, 1080)
     for m in ("blur", "crop", "horizontal"):
         assert re.search(r"fps=30", editor.base_filter(m)[0]), "VFR input must be normalised"
+
+
+def test_model_that_cannot_load_means_no_captions_not_a_crash(monkeypatch, capsys):
+    """faster-whisper is installed but the model cannot be downloaded (offline, blocked, disk full)."""
+    def broken(*args, **kwargs):
+        raise OSError("cannot reach the model server")
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=broken))
+    monkeypatch.setattr(editor, "_model", None)
+
+    assert editor._whisper("small") is None
+    assert editor.transcribe("unused.mp4", 0, 10, "small") == []
+    assert editor.check_moment("unused.mp4", 30, "small") == (True, "")
+    assert "cannot reach the model server" in capsys.readouterr().out
